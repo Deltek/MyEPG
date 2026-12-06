@@ -7,6 +7,10 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [1.16.0] - 2026-12-06
+
 ### Added
 - Notification privée à l'admin (`ADMIN_USER_ID`) en cas d'erreur non gérée ou d'échec de chargement d'un EPG, puis quand le chargement est rétabli. Au plus un message par heure et par type d'erreur (les occurrences suivantes sont comptées), texte brut, tokens masqués (#113)
 
@@ -19,6 +23,7 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 - CI en Python 3.12, comme la prod (#116)
 - Déploiement : ne part plus qu'après le succès des tests sur `main` ; vérification que le bot est connecté à Telegram et stable 20 s après le redémarrage, sinon retour automatique à la version précédente (#114)
 - Service plafonné en mémoire (`MemoryHigh=500M`, `MemoryMax=550M`, drop-in systemd versionné dans `deploy/systemd/` et installé par le déploiement) : une dérive ne tue plus que le bot (#115)
+- 321 tests au total
 
 ---
 
