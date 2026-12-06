@@ -43,6 +43,8 @@ async def post_init(app: Application) -> None:
         BotCommand("sporttnt",    "Sport du jour sur la TNT"),
         BotCommand("live",        "Lives en cours — chaîne, discipline ou direct"),
         BotCommand("nouveautes",  "Inédits du jour"),
+        BotCommand("favoris",     "Tes chaînes favorites — /favoris ajouter tf1"),
+        BotCommand("alerte",      "Alerte quand un programme commence — /alerte <mot>"),
         BotCommand("resume",      "Résumé compact en ce moment"),
         BotCommand("soir5",       "Aperçu des 5 prochains soirs"),
         BotCommand("doublons",    "Programmes en doublon TNT"),

@@ -11,6 +11,11 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 - Persistance de l'état entre redémarrages (`PicklePersistence`, `data/bot.pickle`, hors git) : utilisateurs connus, compteurs de commandes et données par utilisateur survivent aux déploiements (#57)
 - `/stats` : top 10 des commandes les plus utilisées depuis le début du suivi ; `/nbusers` indique depuis quand les utilisateurs sont comptés (#59)
 - `/broadcast <message>` (admin) : annonce à tous les utilisateurs connus, avec aperçu et confirmation ; envoi en tâche de fond (~20 msg/s), utilisateurs ayant bloqué le bot retirés de la liste (#58)
+- `/favoris` : chaînes favorites par utilisateur (`ajouter`, `supprimer`, `liste`, 8 max) ; `/favoris` seul affiche le programme en cours et les 2 suivants sur chacune (#50)
+- `/alerte <mot>` / `/alertes` : toutes les 15 min, le bot cherche dans les EPG déjà chargés les programmes TNT et sport qui commencent dans l'heure et prévient l'utilisateur en un seul message ; chaque programme n'est signalé qu'une fois. Nécessite `python-telegram-bot[job-queue]` (ajouté aux dépendances) (#51)
+
+### Changed
+- Suggestions de chaînes factorisées (`utils.channel_suggestions`), communes à `/maintenant`, `/chaine`, `/prochain` et `/favoris`
 
 ---
 
