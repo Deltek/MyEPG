@@ -213,6 +213,25 @@ def build_sport_results(root, day_offset: int, ch_list: list = None, country: st
 
     return results, jour_label, now_utc
 
+WEEK_DAYS = 7
+
+def build_sport_week(root, ch_list: list = None, country: str = "fr",
+                     discipline: str | None = None, only_live: bool = False):
+    """Sport des WEEK_DAYS prochains jours → ([(jour_label, résultats)], now_utc).
+
+    Seuls les jours avec au moins un programme sont gardés (l'EPG ne couvre
+    pas toujours 7 jours).
+    """
+    days, now_utc = [], datetime.now(tz=timezone.utc)
+    for day_offset in range(WEEK_DAYS):
+        results, jour_label, now_utc = build_sport_results(
+            root, day_offset, ch_list, country=country,
+            discipline=discipline, only_live=only_live,
+        )
+        if results:
+            days.append((jour_label, results))
+    return days, now_utc
+
 def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> list:
     """Construit les résultats sport/live en cours, optionnellement filtrés.
 

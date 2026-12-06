@@ -14,7 +14,7 @@ Un bot Telegram intelligent pour consulter les programmes TV en temps réel. Acc
 ### 🎬 Filtres Spécialisés
 - **`/film [pays]`** — Films de la soirée (FR/GB)
 - **`/series [pays]`** — Séries de la soirée (FR/GB)
-- **`/sport [pays] [discipline] [direct]`** — Sports du jour (FR/GB), filtrable par discipline (`/sport tennis`, `/sport gb rugby`, `/sport f1`) et limitable aux directs (`/sport gb darts direct`)
+- **`/sport [pays] [discipline] [direct]`** — Sports du jour (FR/GB), filtrable par discipline (`/sport tennis`, `/sport gb rugby`, `/sport f1`) et limitable aux directs (`/sport gb darts direct`). Avec un filtre, le bouton **📅 Les 7 prochains jours** affiche toute la semaine, jour par jour
 - **`/sporttnt`** — Sport du jour sur les chaînes TNT FR
 - **`/live [filtre]`** — Lives en cours, filtrés par groupe de chaînes (`canal`, `bein`, `rmc`, `eurosport`), par discipline (`/live tennis`) ou aux seuls directs (`/live direct`)
 
