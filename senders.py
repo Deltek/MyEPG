@@ -7,6 +7,7 @@ from collections import defaultdict
 
 from config import TZ_PARIS, CH_TNT_FR
 from utils import sanitize_md, clean_name, badges
+from tmdb import tmdb_tag
 
 _SEP = "━━━━━━━━━━━━━"
 
@@ -97,7 +98,7 @@ async def send_type_blocs(results, jour_label, now_utc, header: str,
             h_stop   = r["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
             en_cours = "🔴 " if r["start"] <= now_utc < r["stop"] else ""
             ph_tag   = " ⚠️" if r.get("placeholder") else ""
-            new_tag  = badges(r)
+            new_tag  = badges(r) + sanitize_md(tmdb_tag(r))
             bloc_ch += f"{en_cours}{h_start}–{h_stop}  {sanitize_md(r['title'])}{ph_tag}{new_tag}  _{r['duree']}_\n"
             if r.get("desc") and not r.get("placeholder"):
                 bloc_ch += f"   📝 {sanitize_md(r['desc'])}\n"
