@@ -5,7 +5,7 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 
 from config import TZ_PARIS, EPG_SOURCES, SEARCH_PAGE_SIZE
-from utils import sanitize_md, get_channels
+from utils import sanitize_md, get_channels, badges
 from epg_loader import load_epg, get_epg_channels
 from analytics import search_programmes, paginate
 from logger_utils import logger
@@ -39,7 +39,7 @@ async def do_recherche(update: Update, mot: str, pays: str, page: int = 0, conte
             h_start = r["start"].astimezone(TZ_PARIS).strftime("%d/%m %H:%M")
             h_stop  = r["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
             texte  += f"📺 *{sanitize_md(r['channel'])}*  🕐 {h_start}–{h_stop}\n"
-            texte  += f"▶️ {sanitize_md(r['title'])}\n"
+            texte  += f"▶️ {sanitize_md(r['title'])}{badges(r)}\n"
             if r.get("desc"):
                 texte += f"   📝 {sanitize_md(r['desc'])}\n"
             texte += "\n"

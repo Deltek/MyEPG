@@ -78,12 +78,17 @@ def jour_fr(dt: datetime) -> str:
     """« Vendredi 11 décembre » — indépendant de la locale du système."""
     return f"{_JOURS_FR[dt.weekday()].capitalize()} {dt.day} {_MOIS_FR[dt.month - 1]}"
 
+def episode_label(prog_elem) -> str:
+    """« S6 E5 » / « S3 » (balise <episode-num>) → « S6E5 » / « S3 » ; "" si absent (#110)."""
+    text = prog_elem.findtext("episode-num") if prog_elem is not None else None
+    return "".join(text.split()) if text else ""
+
 def badges(prog: dict) -> str:
     """Badges affichés après un titre : 🆕 inédit, 📡 direct (balise XMLTV <live/>).
 
     📡 plutôt que 🔴, déjà utilisé pour « en cours ».
     """
-    tags = ""
+    tags = f" · {prog['episode']}" if prog.get("episode") else ""
     if prog.get("new"):
         tags += " 🆕"
     if prog.get("live"):

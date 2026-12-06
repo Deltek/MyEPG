@@ -14,6 +14,14 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 - `/favoris` : chaînes favorites par utilisateur (`ajouter`, `supprimer`, `liste`, 8 max) ; `/favoris` seul affiche le programme en cours et les 2 suivants sur chacune (#50)
 - `/alerte <mot>` / `/alertes` : toutes les 15 min, le bot cherche dans les EPG déjà chargés les programmes TNT et sport qui commencent dans l'heure et prévient l'utilisateur en un seul message ; chaque programme n'est signalé qu'une fois. Nécessite `python-telegram-bot[job-queue]` (ajouté aux dépendances) (#51)
 
+- `/live [pays]` et `/maintenant sport [pays]` pour le Royaume-Uni : `/live gb`, `/live gb darts direct` ; groupes de chaînes `sky` et `tnt` ; filtre de plusieurs mots et `direct` combinable avec une discipline (#109)
+- Numéro d'épisode affiché après le titre (« · S6E5 ») partout où apparaissent les badges, y compris dans `/recherche` (qui gagne aussi 🆕 et 📡 Direct) (#110)
+- `/semaine <chaîne>` : programme complet d'une chaîne (06h → 06h) pour le jour choisi (#55)
+- `/categorie [pays] [type]` : programmes d'une catégorie EPG sur la journée, alias `jeunesse`, `doc`, `info`… ; sans argument, catégories les plus présentes du jour (#53)
+
+### Fixed
+- Identifiants de chaînes absents de l'EPG : en 🇬🇧, 7 chaînes gratuites sur 17 (BBC One, BBC Two, ITV…) et 4 chaînes sport sur 15 n'affichaient jamais rien (`/soir gb`, `/chaine bbc1`, `/sport gb`…). En 🇫🇷, C8 (fermée, remplacée par T18), L'Équipe et CANAL+ FORMULA 1 (absentes de l'EPG) et franceinfo (`franceinfo:.fr`). Tous les identifiants de `config.py` et du clavier de chaînes existent désormais dans les EPG
+
 ### Changed
 - Suggestions de chaînes factorisées (`utils.channel_suggestions`), communes à `/maintenant`, `/chaine`, `/prochain` et `/favoris`
 

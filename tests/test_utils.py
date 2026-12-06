@@ -332,3 +332,29 @@ class TestJourFr:
             kb = day_keyboard("sport_fr")
         labels = [b.text for row in kb.inline_keyboard for b in row]
         assert labels[:3] == ["Aujourd'hui", "Demain", "Mardi 8 décembre"]
+
+
+class TestEpisode:
+    """#110 : numéro d'épisode conservé et affiché."""
+
+    def test_label(self):
+        import xml.etree.ElementTree as ET
+        from utils import episode_label
+        p = ET.fromstring("<programme><episode-num>S6 E5</episode-num></programme>")
+        assert episode_label(p) == "S6E5"
+        assert episode_label(ET.fromstring("<programme><episode-num>S3</episode-num></programme>")) == "S3"
+        assert episode_label(ET.fromstring("<programme/>")) == ""
+        assert episode_label(ET.fromstring("<programme><episode-num/></programme>")) == ""
+
+    def test_badge_order(self):
+        from utils import badges
+        assert badges({"episode": "S6E5", "new": True, "live": False}) == " · S6E5 🆕"
+        assert badges({"episode": ""}) == ""
+
+    def test_kept_in_slim_tree(self):
+        import gzip
+        from epg_loader import _parse_and_index
+        xml = ('<tv><programme start="20240101200000 +0000" stop="20240101210000 +0000" channel="X.fr">'
+               '<title>Série</title><episode-num system="onscreen">S2 E21</episode-num></programme></tv>')
+        prog = _parse_and_index(gzip.compress(xml.encode()))["index"]["X.fr"][0]
+        assert prog.findtext("episode-num") == "S2 E21" and not prog.find("episode-num").attrib
