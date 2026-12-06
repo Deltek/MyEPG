@@ -141,6 +141,8 @@ python3 main.py
 |----------|------|-------------|
 | `BOT_TOKEN` | string | Token Telegram (obtenu via @BotFather) |
 | `ADMIN_USER_ID` | int | User ID de l'administrateur (pour `/admin` et autres commandes) |
+| `TMDB_API_KEY` | string | *Optionnel.* Clé API v3 ou jeton v4 [TMDB](https://www.themoviedb.org/settings/api) : `/film` affiche note, année et synopsis des films |
+| `DATA_DIR` | chemin | *Optionnel.* Dossier des données persistantes (défaut : `data/`) |
 
 ### Configuration Python (`config.py`)
 

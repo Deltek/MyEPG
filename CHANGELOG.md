@@ -21,6 +21,7 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 - `/calendrier [pays] <titre>` : les 5 prochaines diffusions d'un programme, puis un fichier `.ics` (RFC 5545, rappel 15 min avant) pour l'agenda du téléphone (#112)
 - Mode inline : `@<bot> <titre>` dans n'importe quelle conversation propose jusqu'à 20 programmes à partager (à activer dans @BotFather avec `/setinline`) (#111)
 - Anti-flood : au-delà de 10 commandes ou clics en 30 s par utilisateur, les suivants sont ignorés avec un seul avertissement (admin et requêtes inline exemptés) (#56)
+- `/film` enrichi via TMDB (optionnel, variable `TMDB_API_KEY`) : note ⭐ et année après le titre, synopsis TMDB quand celui de l'EPG est absent ou trop court. Correspondance prudente sur le titre, cache 7 jours, 5 requêtes en parallèle, 8 s maximum (#62)
 
 ### Fixed
 - Identifiants de chaînes absents de l'EPG : en 🇬🇧, 7 chaînes gratuites sur 17 (BBC One, BBC Two, ITV…) et 4 chaînes sport sur 15 n'affichaient jamais rien (`/soir gb`, `/chaine bbc1`, `/sport gb`…). En 🇫🇷, C8 (fermée, remplacée par T18), L'Équipe et CANAL+ FORMULA 1 (absentes de l'EPG) et franceinfo (`franceinfo:.fr`). Tous les identifiants de `config.py` et du clavier de chaînes existent désormais dans les EPG

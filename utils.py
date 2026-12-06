@@ -79,9 +79,12 @@ def jour_fr(dt: datetime) -> str:
     return f"{_JOURS_FR[dt.weekday()].capitalize()} {dt.day} {_MOIS_FR[dt.month - 1]}"
 
 def episode_label(prog_elem) -> str:
-    """« S6 E5 » / « S3 » (balise <episode-num>) → « S6E5 » / « S3 » ; "" si absent (#110)."""
+    """« S6 E5 » / « S3 » (balise <episode-num>) → « S6E5 » / « S3 » ; "" si absent (#110).
+
+    Lettres et chiffres seulement : le résultat est inséré tel quel dans du MarkdownV2.
+    """
     text = prog_elem.findtext("episode-num") if prog_elem is not None else None
-    return "".join(text.split()) if text else ""
+    return re.sub(r"[^A-Za-z0-9]", "", text)[:12] if text else ""
 
 def badges(prog: dict) -> str:
     """Badges affichés après un titre : 🆕 inédit, 📡 direct (balise XMLTV <live/>).
