@@ -2,7 +2,6 @@
 # MAIN — Point d'entrée du bot
 # ============================================================
 
-import logging
 from telegram import Update
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler,

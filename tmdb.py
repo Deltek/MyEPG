@@ -13,11 +13,10 @@
 import asyncio
 import difflib
 import os
-import re
 import time
 
 from logger_utils import logger
-from utils import _strip_accents
+from utils import compact_text
 
 API_URL         = "https://api.themoviedb.org/3/search/movie"
 MAX_CONCURRENCY = 5
@@ -35,17 +34,14 @@ def api_key() -> str:
 def enabled() -> bool:
     return bool(api_key())
 
-def _norm(title: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", _strip_accents(title.lower()))
-
 def best_match(title: str, year: int | None, candidates: list[dict]) -> dict | None:
-    want = _norm(title)
+    want = compact_text(title)
     best, best_score = None, 0.0
     for c in candidates[:10]:
         c_year = int(c["release_date"][:4]) if (c.get("release_date") or "")[:4].isdigit() else None
         if year and c_year and abs(c_year - year) > 1:
             continue
-        score = max(difflib.SequenceMatcher(None, want, _norm(c.get(k) or "")).ratio()
+        score = max(difflib.SequenceMatcher(None, want, compact_text(c.get(k) or "")).ratio()
                     for k in ("title", "original_title"))
         if score > best_score:
             best, best_score = c, score
@@ -77,7 +73,7 @@ async def lookup_many(titles: list[str], language: str = "fr-FR", client=None) -
     import httpx
     now, out, todo = time.time(), {}, []
     for t in dict.fromkeys(titles):
-        hit = _cache.get((language, _norm(t)))
+        hit = _cache.get((language, compact_text(t)))
         if hit and now - hit[0] < CACHE_TTL:
             out[t] = hit[1]
         else:
@@ -101,7 +97,7 @@ async def lookup_many(titles: list[str], language: str = "fr-FR", client=None) -
             out[t] = info
             if len(_cache) >= CACHE_MAX:
                 _cache.pop(next(iter(_cache)))
-            _cache[(language, _norm(t))] = (time.time(), info)
+            _cache[(language, compact_text(t))] = (time.time(), info)
 
     try:
         await asyncio.wait_for(asyncio.gather(*(one(t) for t in todo)), timeout=BUDGET)

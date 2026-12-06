@@ -3,36 +3,36 @@
 # ============================================================
 
 from datetime import datetime, timezone
-from collections import defaultdict
 
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from config import EPG_SOURCES, TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY, PAGE_SIZE, SEARCH_PAGE_SIZE
-from utils import sanitize_md, badges, clean_name, _normalize, _strip_accents, parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories, duree_str, is_film, is_serie, is_sport, is_nouveautes_filler
-from epg_loader import load_epg, get_epg_channels, get_epg_index
+from config import (
+    EPG_SOURCES, TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY,
+    PAGE_SIZE,
+)
+from utils import (
+    sanitize_md, badges, clean_name, get_channels, is_film, is_serie, is_sport,
+    is_nouveautes_filler,
+)
+from epg_loader import load_epg, get_epg_channels
 from epg_query import get_programmes_for_channel
 from builders import (
     build_soir_results, build_type_results, build_sport_results,
     build_nouveautes_tnt, build_prime_results, build_nuit_results, normalize_discipline,
     build_sport_week,
 )
-from senders import send_soir_blocs, send_type_blocs, send_week_blocs
+from senders import send_soir_blocs, send_type_blocs, send_week_blocs, markdown_fns
 from keyboards import chaines_rapides_keyboard, WEEK
 from epg_search import do_recherche
-from logger_utils import logger
+from error_handler import report_failure
 import tmdb
 
 def _channels(root, country: str) -> dict:
     cached = get_epg_channels(country)
     return cached if cached else get_channels(root)
 
-def make_fns(query) -> dict:
-    """Retourne {edit_fn, send_fn} bindés sur query (MarkdownV2)."""
-    return {
-        "edit_fn": lambda t, **kw: query.edit_message_text(t, parse_mode="MarkdownV2", **kw),
-        "send_fn": lambda t, **kw: query.message.reply_text(t, parse_mode="MarkdownV2", **kw),
-    }
+make_fns = markdown_fns   # nom historique
 
 async def callback_maintenant_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query   = update.callback_query
@@ -82,9 +82,8 @@ async def callback_maintenant_all(update: Update, context: ContextTypes.DEFAULT_
         if len(texte) > 4000:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
         await query.edit_message_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur callback_maintenant_all")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback_maintenant_all")
 
 async def callback_soir(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
@@ -98,9 +97,8 @@ async def callback_soir(update: Update, context: ContextTypes.DEFAULT_TYPE):
             results, channels, jour_label, now_utc,
             **make_fns(query),
         )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_film(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
@@ -120,9 +118,8 @@ async def callback_film(update: Update, context: ContextTypes.DEFAULT_TYPE):
             header=f"🎬 *Films de la soirée – {flag}*",
             **make_fns(query),
         )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_series(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
@@ -141,9 +138,8 @@ async def callback_series(update: Update, context: ContextTypes.DEFAULT_TYPE):
             header=f"📺 *Séries de la soirée – {flag}*",
             **make_fns(query),
         )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
@@ -206,9 +202,8 @@ async def callback_sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
             **make_fns(query),
             ch_order_list=ch_list,
         )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_nouveautes_day(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from keyboards import nouveautes_type_keyboard
@@ -245,9 +240,8 @@ async def callback_nouveautes(update: Update, context: ContextTypes.DEFAULT_TYPE
                 header="🆕 *Inédits TNT FR*",
                 **make_fns(query),
             )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_list_chaines(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -279,9 +273,8 @@ async def callback_list_chaines(update: Update, context: ContextTypes.DEFAULT_TY
         if len(texte) > 4096:
             texte = texte[:4090] + "…"
         await query.edit_message_text(texte, parse_mode="MarkdownV2", reply_markup=markup)
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_search_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -326,9 +319,8 @@ async def callback_prime(update: Update, context: ContextTypes.DEFAULT_TYPE):
             header=f"🌟 *Prime time 20h–22h30 – {flag}*",
             **make_fns(query),
         )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_nuit(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -343,9 +335,8 @@ async def callback_nuit(update: Update, context: ContextTypes.DEFAULT_TYPE):
             header="🌙 *Nuit 00h–06h – TNT FR*",
             **make_fns(query),
         )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_sporttnt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
@@ -360,9 +351,8 @@ async def callback_sporttnt(update: Update, context: ContextTypes.DEFAULT_TYPE):
             header=f"🏟 *Sport – TNT FR* — {len(results)} programme\\(s\\)",
             **make_fns(query),
         )
-    except Exception as e:
-        logger.exception("Erreur callback")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.edit_message_text, "Erreur callback")
 
 async def callback_admin_logs(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from config import ADMIN_USER_ID

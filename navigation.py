@@ -3,7 +3,6 @@
 # ============================================================
 
 from collections import Counter
-from datetime import datetime, timezone
 
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -11,17 +10,12 @@ from telegram.ext import ContextTypes
 from builders import build_type_results, normalize_discipline, _time_window
 from config import EPG_SOURCES, CH_TNT_BY_COUNTRY, CH_TNT_FR
 from epg_loader import load_epg, get_epg_index
-from favoris import country_of, channel_label
+from favoris import channel_label
 from keyboards import day_keyboard
-from logger_utils import logger
-from senders import send_type_blocs
-from utils import get_ch_id_by_name, channel_suggestions, sanitize_md, parse_xmltv_time
-
-def _fns(query) -> dict:
-    return {
-        "edit_fn": lambda t, **kw: query.edit_message_text(t, parse_mode="MarkdownV2", **kw),
-        "send_fn": lambda t, **kw: query.message.reply_text(t, parse_mode="MarkdownV2", **kw),
-    }
+from error_handler import report_failure
+from programmes import in_window
+from senders import send_type_blocs, markdown_fns
+from utils import country_of, get_ch_id_by_name, channel_suggestions, sanitize_md
 
 # ── /semaine <chaîne> ────────────────────────────────────────────────────
 # Journée TV complète : 06h → 06h le lendemain (soirée et nuit comprises).
@@ -67,11 +61,10 @@ async def callback_semaine(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_type_blocs(
             results, jour_label, now_utc,
             header=f"📺 *{sanitize_md(channel_label(cid))}* — {len(results)} programme\\(s\\)",
-            ch_order_list=[cid], **_fns(query),
+            ch_order_list=[cid], **markdown_fns(query),
         )
     except Exception:
-        logger.exception("Erreur callback_semaine")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+        await report_failure(query.edit_message_text, "Erreur callback_semaine")
 
 # ── /categorie <type> ────────────────────────────────────────────────────
 # Correspondance partielle (sans accents ni espaces) avec les <category> de
@@ -102,12 +95,7 @@ def top_categories(country: str, n: int = 20) -> list[tuple[str, int]]:
     start, end, _ = _time_window(0, 6, 0)
     index, cnt = get_epg_index(country), Counter()
     for cid in CH_TNT_BY_COUNTRY.get(country, CH_TNT_FR):
-        for prog in index.get(cid, []):
-            try:
-                if not start <= parse_xmltv_time(prog.get("start", "")) < end:
-                    continue
-            except ValueError:
-                continue
+        for prog, _, _ in in_window(index.get(cid, []), start, end):
             for c in prog.findall("category"):
                 if c.text:
                     cnt[c.text.strip()] += 1
@@ -157,8 +145,7 @@ async def callback_categorie(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await send_type_blocs(
             results, jour_label, now_utc,
             header=f"🗂 *{sanitize_md(mot)} – {flag}* — {len(results)} programme\\(s\\)",
-            ch_order_list=ch_list, **_fns(query),
+            ch_order_list=ch_list, **markdown_fns(query),
         )
     except Exception:
-        logger.exception("Erreur callback_categorie")
-        await query.edit_message_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+        await report_failure(query.edit_message_text, "Erreur callback_categorie")

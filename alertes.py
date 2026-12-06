@@ -18,7 +18,8 @@ from telegram.ext import ContextTypes
 from config import TZ_PARIS, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY, EPG_SOURCES
 from epg_loader import get_cache, get_epg_index, get_epg_channels
 from logger_utils import logger
-from utils import parse_xmltv_time, clean_title, clean_name, sanitize_md, _strip_accents
+from programmes import in_window
+from utils import clean_title, clean_name, sanitize_md, normalize_text
 
 MAX_ALERTES  = 10
 MIN_LEN      = 3
@@ -35,9 +36,6 @@ USAGE = (
     f"Jusqu'à {MAX_ALERTES} alertes, sur les chaînes TNT et sport\\."
 )
 
-def normalize(text: str) -> str:
-    return " ".join(_strip_accents(text.lower()).split())
-
 def get_alertes(user_data: dict) -> list[str]:
     return user_data.setdefault("alertes", [])
 
@@ -51,14 +49,14 @@ async def alerte(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     alertes = get_alertes(context.user_data)
     if args[0].lower() in ("supprimer", "supprime", "retirer", "del", "-"):
-        mot = normalize(" ".join(args[1:]))
+        mot = normalize_text(" ".join(args[1:]))
         if mot in alertes:
             alertes.remove(mot)
             await _reply(update, f"🗑 Alerte *{sanitize_md(mot)}* supprimée\\.")
         else:
             await _reply(update, f"ℹ️ Pas d'alerte *{sanitize_md(mot)}*\\.")
         return
-    mot = normalize(" ".join(args))
+    mot = normalize_text(" ".join(args))
     if len(mot) < MIN_LEN:
         await _reply(update, f"❌ Mot trop court \\({MIN_LEN} caractères minimum\\)\\.")
     elif mot in alertes:
@@ -89,16 +87,10 @@ def upcoming_programmes(now: datetime, window: int = WINDOW) -> list[dict]:
         index    = get_epg_index(country)
         channels = get_epg_channels(country)
         for cid in dict.fromkeys(CH_TNT_BY_COUNTRY.get(country, []) + CH_SPORT_BY_COUNTRY.get(country, [])):
-            for prog in index.get(cid, []):
-                s = prog.get("start")
-                try:
-                    start = parse_xmltv_time(s)
-                except (TypeError, ValueError):
-                    continue
-                if now <= start < end:
-                    title = clean_title(prog.findtext("title", default=""))
-                    out.append({"key": f"{cid}|{s}", "start": start, "title": title,
-                                "norm": normalize(title), "channel": clean_name(channels.get(cid, cid))})
+            for prog, start, _ in in_window(index.get(cid, []), now, end):
+                title = clean_title(prog.findtext("title", default=""))
+                out.append({"key": f"{cid}|{prog.get('start')}", "start": start, "title": title,
+                            "norm": normalize_text(title), "channel": clean_name(channels.get(cid, cid))})
     return out
 
 def matches_for(alertes: list[str], upcoming: list[dict], sent: dict) -> list[tuple[str, dict]]:

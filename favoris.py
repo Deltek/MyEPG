@@ -16,7 +16,7 @@ from config import TZ_PARIS
 from epg_loader import load_epg, get_epg_channels
 from epg_query import get_programmes_for_channel
 from logger_utils import logger
-from utils import get_ch_id_by_name, channel_suggestions, sanitize_md, clean_name, badges
+from utils import country_of, get_ch_id_by_name, channel_suggestions, sanitize_md, clean_name, badges
 
 MAX_FAVORIS = 8
 _ADD = {"ajouter", "ajoute", "add", "+"}
@@ -31,9 +31,6 @@ USAGE = (
     "`/favoris` — en ce moment sur tes favoris\n"
     f"Jusqu'à {MAX_FAVORIS} chaînes\\."
 )
-
-def country_of(cid: str) -> str:
-    return "gb" if cid.endswith(".uk") else "fr"
 
 def channel_label(cid: str) -> str:
     return clean_name(get_epg_channels(country_of(cid)).get(cid, cid.rsplit(".", 1)[0]))

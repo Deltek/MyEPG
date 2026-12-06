@@ -6,11 +6,8 @@
 from collections import Counter, defaultdict
 
 from config import TZ_PARIS
-from utils import (
-    episode_label,
-    parse_xmltv_time, clean_title, clean_desc, clean_name,
-    _normalize, _strip_accents,
-)
+from programmes import prog_times, to_result
+from utils import parse_xmltv_time, clean_title, clean_name, compact_text
 
 def compute_doublons(progs, channels: dict, now_utc, end_utc, tz=TZ_PARIS):
     """Regroupe les titres diffusés sur >1 chaîne dans la fenêtre [now_utc, end_utc).
@@ -60,26 +57,17 @@ def search_programmes(progs, channels: dict, mot: str):
 
     Retourne une liste de dicts résultat triée par heure de début.
     """
-    mot_norm = _normalize(_strip_accents(mot))
+    mot_norm = compact_text(mot)
     results  = []
     for prog in progs:
         cid   = prog.get("channel", "")
         title = clean_title(prog.findtext("title", default=""))
         desc  = prog.findtext("desc") or ""
-        if mot_norm not in _normalize(_strip_accents(title)) and mot_norm not in _normalize(_strip_accents(desc)):
+        if mot_norm not in compact_text(title) and mot_norm not in compact_text(desc):
             continue
-        try:
-            start = parse_xmltv_time(prog.get("start", ""))
-            stop  = parse_xmltv_time(prog.get("stop",  ""))
-        except ValueError:
-            continue
-        results.append({
-            "start": start, "stop": stop, "title": title,
-            "desc": clean_desc(desc, title),
-            "channel": clean_name(channels.get(cid, cid)), "ch_id": cid,
-            "new": prog.find("new") is not None, "live": prog.find("live") is not None,
-            "episode": episode_label(prog),
-        })
+        times = prog_times(prog)
+        if times:
+            results.append(to_result(prog, *times, channels, title=title, desc=desc))
     results.sort(key=lambda x: x["start"])
     return results
 
