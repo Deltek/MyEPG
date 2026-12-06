@@ -19,7 +19,8 @@ from epg_loader import load_epg, get_epg_channels
 from epg_query import get_programmes_for_channel
 from builders import (
     build_soir_results, build_type_results, build_sport_results,
-    build_maintenant_sport, build_prime_results, build_nuit_results, iter_progs
+    build_maintenant_sport, build_prime_results, build_nuit_results, iter_progs,
+    normalize_discipline, live_filter_kind,
 )
 from analytics import compute_doublons, compute_trending
 from senders import send_soir_blocs, send_type_blocs, _SEP
@@ -38,13 +39,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🌃 *Soirée*\n"
         "/soir  /prime `[pays]`  /demain  /nuit  /soir5\n\n"
         "🎬 *Par genre*\n"
-        "/film  /series  /sport `[pays]`  /sporttnt  /nouveautes\n\n"
+        "/film  /series  /sport `[pays] [discipline]`  /sporttnt  /nouveautes\n\n"
         "🔍 *Recherche*\n"
         "/recherche `<mot>`  /chaine `<nom>`  /prochain `<nom>`  /chaines\n\n"
         "📈 *Tendances*\n"
         "/trending  /doublons\n\n"
         "🌍 Pays : `fr` 🇫🇷  \\|  `gb` 🇬🇧\n"
-        "Ex: `/sport gb`  `/prime fr`  `/maintenant arte`",
+        "Ex: `/sport gb`  `/sport tennis`  `/live rugby`  `/prime fr`  `/maintenant arte`",
         parse_mode="MarkdownV2"
     )
 
@@ -199,13 +200,17 @@ async def series(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/sport [pays] [discipline] — ex. /sport, /sport gb, /sport tennis, /sport gb rugby."""
+    args = list(context.args or [])
     pays = "fr"
-    if context.args and context.args[0].lower() in EPG_SOURCES:
-        pays = context.args[0].lower()
+    if args and args[0].lower() in EPG_SOURCES:
+        pays = args.pop(0).lower()
+    discipline = normalize_discipline(" ".join(args))
+    disc_txt   = f" · {sanitize_md(discipline)}" if discipline else ""
     await update.message.reply_text(
-        f"⚽ *Sport – Quel jour ?* \\({EPG_SOURCES[pays]['label']}\\)",
+        f"⚽ *Sport{disc_txt} – Quel jour ?* \\({EPG_SOURCES[pays]['label']}\\)",
         parse_mode="MarkdownV2",
-        reply_markup=day_keyboard(f"sport_{pays}")
+        reply_markup=day_keyboard(f"sport_{pays}", f":{discipline}" if discipline else "")
     )
 
 async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -215,6 +220,8 @@ async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
         root    = await load_epg("fr")
         now_utc = datetime.now(tz=timezone.utc)
         results = build_maintenant_sport(root, filtre=filtre)
+        if filtre and live_filter_kind(filtre) == "discipline":
+            filtre = normalize_discipline(filtre) or filtre
         if not results:
             filtre_txt = f" ({filtre.upper()})" if filtre else ""
             await msg.edit_text(f"❌ Aucun live sport en cours{filtre_txt}.")

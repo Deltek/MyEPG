@@ -14,7 +14,7 @@ from epg_loader import load_epg, get_epg_channels, get_epg_index
 from epg_query import get_programmes_for_channel
 from builders import (
     build_soir_results, build_type_results, build_sport_results,
-    build_nouveautes_tnt, build_prime_results, build_nuit_results
+    build_nouveautes_tnt, build_prime_results, build_nuit_results, normalize_discipline,
 )
 from senders import send_soir_blocs, send_type_blocs
 from keyboards import chaines_rapides_keyboard
@@ -145,18 +145,31 @@ async def callback_series(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def callback_sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
     await query.answer()
-    action, day_str = query.data.split(":", 1)
+    # callback_data : "sport_<pays>:<jour>[:<discipline>]"
+    action, day_str, *rest = query.data.split(":", 2)
     pays       = action.split("_")[1] if "_" in action else "fr"
     day_offset = int(day_str)
+    discipline = normalize_discipline(rest[0]) if rest else ""
     await query.edit_message_text("⏳ Chargement du sport…")
     try:
         ch_list           = CH_SPORT_BY_COUNTRY.get(pays, CH_SPORT_FR)
         root              = await load_epg(pays)
-        results, jour_label, now_utc = build_sport_results(root, day_offset, ch_list, country=pays)
+        results, jour_label, now_utc = build_sport_results(
+            root, day_offset, ch_list, country=pays, discipline=discipline or None
+        )
         flag              = EPG_SOURCES[pays]["label"]
+        disc_txt          = f" · {sanitize_md(discipline)}" if discipline else ""
+        if discipline and not results:
+            await query.edit_message_text(
+                f"❌ Aucun programme *{sanitize_md(discipline)}* sur les chaînes sport "
+                f"{sanitize_md(flag)} \\({sanitize_md(jour_label)}\\)\\.\n"
+                f"💡 Essaie un autre jour, un autre mot \\(ex\\. `foot`, `f1`\\) ou `/recherche {sanitize_md(discipline)}`\\.",
+                parse_mode="MarkdownV2",
+            )
+            return
         await send_type_blocs(
             results, jour_label, now_utc,
-            header=f"⚽ *Sport – {flag}* — {len(results)} programme\\(s\\)",
+            header=f"⚽ *Sport{disc_txt} – {flag}* — {len(results)} programme\\(s\\)",
             **make_fns(query),
             ch_order_list=ch_list,
         )

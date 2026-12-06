@@ -9,8 +9,50 @@ import xml.etree.ElementTree as ET
 from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY
 from utils import (
     parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories,
-    duree_str, is_sport_filler, is_epg_placeholder, is_nouveautes_filler, clean_name, now_paris
+    duree_str, is_sport_filler, is_epg_placeholder, is_nouveautes_filler, clean_name, now_paris,
+    _normalize, _strip_accents,
 )
+
+# ── Filtre par discipline (/sport tennis, /live rugby…) ───────────────────
+# Même normalisation que /recherche : minuscules, sans accents, sans espaces
+# ni ponctuation → « Formule 1 » et « formule1 » se valent.
+_DISCIPLINE_MAX_LEN = 40          # callback_data Telegram limité à 64 octets
+_DISCIPLINE_ALIASES = {
+    "f1": ("f1", "formule1", "formula1"),
+}
+# Expressions retirées avant la recherche (faux positifs) : « foot » ne doit
+# pas remonter le football américain.
+_DISCIPLINE_EXCLUDE = {
+    "foot":     ("footballamericain", "americanfootball"),
+    "football": ("footballamericain", "americanfootball"),
+}
+
+def normalize_discipline(text: str) -> str:
+    """Normalise une discipline saisie (vide si rien d'exploitable)."""
+    return _normalize(_strip_accents(text or ""))[:_DISCIPLINE_MAX_LEN]
+
+def match_discipline(prog, title: str, desc: str, discipline: str) -> bool:
+    """Vrai si la discipline (normalisée) apparaît dans le titre, la description ou les catégories."""
+    terms = _DISCIPLINE_ALIASES.get(discipline, (discipline,))
+    cats  = " ".join(c.text for c in prog.findall("category") if c.text)
+    hay   = _normalize(_strip_accents(f"{title} {desc} {cats}"))
+    for excluded in _DISCIPLINE_EXCLUDE.get(discipline, ()):
+        hay = hay.replace(excluded, "")
+    return any(t in hay for t in terms)
+
+# Groupes de chaînes pour /live <filtre>
+_LIVE_CHANNEL_GROUPS = {
+    "canal":     lambda cid: cid.startswith("CANAL+") or cid == "C+SPORT.fr",
+    "bein":      lambda cid: cid.lower().startswith("bein"),
+    "rmc":       lambda cid: cid.lower().startswith("rmcsport"),
+    "eurosport": lambda cid: "eurosport" in cid.lower(),
+}
+
+def live_filter_kind(filtre: str | None) -> str | None:
+    """'channels' si filtre = groupe de chaînes connu, 'discipline' sinon, None si absent."""
+    if not filtre:
+        return None
+    return "channels" if filtre.lower() in _LIVE_CHANNEL_GROUPS else "discipline"
 
 def _get_channels(root, country: str) -> dict:
     """Retourne le dict channels depuis le cache ou reconstruit depuis root."""
@@ -108,8 +150,13 @@ def build_type_results(root, day_offset: int, filter_fn, min_duration: int = 0, 
 
     return results, jour_label, now_utc
 
-def build_sport_results(root, day_offset: int, ch_list: list = None, country: str = "fr"):
-    """Construit les résultats sport avec détection fillers."""
+def build_sport_results(root, day_offset: int, ch_list: list = None, country: str = "fr",
+                        discipline: str | None = None):
+    """Construit les résultats sport avec détection fillers.
+
+    `discipline` (déjà normalisée, cf. normalize_discipline) restreint aux
+    programmes qui la mentionnent (titre, description ou catégorie).
+    """
     if ch_list is None:
         ch_list = CH_SPORT_FR
 
@@ -137,6 +184,8 @@ def build_sport_results(root, day_offset: int, ch_list: list = None, country: st
             if is_sport_filler(title):
                 continue
             desc = prog.findtext("desc") or ""
+            if discipline and not match_discipline(prog, title, desc, discipline):
+                continue
             results.append({
                 "start": start, "stop": stop, "title": title,
                 "desc": clean_desc(desc, title),
@@ -150,14 +199,23 @@ def build_sport_results(root, day_offset: int, ch_list: list = None, country: st
     return results, jour_label, now_utc
 
 def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> list:
-    """Construit les résultats sport/live en cours (optionnellement filtré)."""
-    now_utc   = datetime.now(tz=timezone.utc)
-    channels  = _get_channels(root, country)
-    ch_order  = {ch: i for i, ch in enumerate(CH_SPORT_FR)}
-    sport_set = set(CH_SPORT_FR)
-    if filtre == "canal":
-        sport_set = {cid for cid in sport_set if cid.startswith("CANAL+") or cid == "C+SPORT.fr"}
-    results   = []
+    """Construit les résultats sport/live en cours, optionnellement filtrés.
+
+    `filtre` : un groupe de chaînes (canal, bein, rmc, eurosport) ou, sinon,
+    une discipline (tennis, rugby, f1…).
+    """
+    now_utc    = datetime.now(tz=timezone.utc)
+    channels   = _get_channels(root, country)
+    ch_order   = {ch: i for i, ch in enumerate(CH_SPORT_FR)}
+    sport_set  = set(CH_SPORT_FR)
+    discipline = None
+    kind       = live_filter_kind(filtre)
+    if kind == "channels":
+        keep      = _LIVE_CHANNEL_GROUPS[filtre.lower()]
+        sport_set = {cid for cid in sport_set if keep(cid)}
+    elif kind == "discipline":
+        discipline = normalize_discipline(filtre)
+    results    = []
     for prog in iter_progs(root, sport_set, country):
         cid = prog.get("channel", "")
         try:
@@ -171,6 +229,8 @@ def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> lis
         if is_sport_filler(title):
             continue
         desc = prog.findtext("desc") or ""
+        if discipline and not match_discipline(prog, title, desc, discipline):
+            continue
         results.append({
             "start": start, "stop": stop, "title": title,
             "desc": clean_desc(desc, title),

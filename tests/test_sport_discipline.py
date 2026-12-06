@@ -1,0 +1,165 @@
+import asyncio
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
+
+from builders import (
+    normalize_discipline, match_discipline, live_filter_kind,
+    build_sport_results, build_maintenant_sport,
+)
+
+FIXED_NOW     = datetime(2024, 1, 1, 18, 0, 0, tzinfo=ZoneInfo("Europe/Paris"))
+FIXED_UTC_NOW = datetime(2024, 1, 1, 17, 0, 0, tzinfo=timezone.utc)
+CH_SPORT_TEST = ["beINSPORTS1.fr", "RMCSport1.fr", "EUROSPORT1.fr", "CANAL+SPORT360.fr"]
+
+# Tous en cours à 17:00 UTC et dans la fenêtre sport du jour (06h-00h Paris).
+XML = """<tv>
+  <channel id="beINSPORTS1.fr"><display-name>beIN SPORTS 1</display-name></channel>
+  <channel id="RMCSport1.fr"><display-name>RMC Sport 1</display-name></channel>
+  <channel id="EUROSPORT1.fr"><display-name>Eurosport 1</display-name></channel>
+  <channel id="CANAL+SPORT360.fr"><display-name>Canal+ Sport 360</display-name></channel>
+  <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="beINSPORTS1.fr">
+    <title>Ligue 1 : PSG - OM</title><category>Football</category>
+  </programme>
+  <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="RMCSport1.fr">
+    <title>Champions Cup</title><desc>Rugby à XV : Toulouse - Leinster, phase de poules.</desc>
+  </programme>
+  <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="EUROSPORT1.fr">
+    <title>Tennis : Open d'Australie</title>
+  </programme>
+  <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="CANAL+SPORT360.fr">
+    <title>Formule 1 : Grand Prix d'Abou Dhabi</title>
+  </programme>
+</tv>"""
+
+
+def root():
+    return ET.fromstring(XML)
+
+
+def sport(discipline):
+    with patch("builders.now_paris", return_value=FIXED_NOW), \
+         patch("builders.datetime") as mock_dt:
+        mock_dt.now.return_value = FIXED_UTC_NOW
+        results, _, _ = build_sport_results(root(), 0, ch_list=CH_SPORT_TEST, discipline=discipline)
+    return sorted(r["ch_id"] for r in results)
+
+
+def live(filtre):
+    with patch("builders.datetime") as mock_dt, \
+         patch("builders.CH_SPORT_FR", CH_SPORT_TEST):
+        mock_dt.now.return_value = FIXED_UTC_NOW
+        return sorted(r["ch_id"] for r in build_maintenant_sport(root(), filtre=filtre))
+
+
+class TestNormalizeDiscipline:
+    def test_accents_case_spaces(self):
+        assert normalize_discipline("  Équitation ") == "equitation"
+        assert normalize_discipline("Formule 1") == "formule1"
+
+    def test_empty_and_punctuation_only(self):
+        assert normalize_discipline("") == ""
+        assert normalize_discipline(None) == ""
+        assert normalize_discipline("!!!") == ""
+
+    def test_fits_in_callback_data(self):
+        cb = f"sport_gb:6:{normalize_discipline('x' * 200)}"
+        assert len(cb.encode()) <= 64
+
+
+class TestMatchDiscipline:
+    def _prog(self, cat=None):
+        p = ET.Element("programme")
+        if cat:
+            ET.SubElement(p, "category").text = cat
+        return p
+
+    def test_matches_title_desc_and_category(self):
+        assert match_discipline(self._prog(), "Tennis : Open", "", "tennis")
+        assert match_discipline(self._prog(), "Champions Cup", "Rugby à XV", "rugby")
+        assert match_discipline(self._prog("Football"), "Ligue 1 : PSG - OM", "", "foot")
+
+    def test_f1_alias(self):
+        assert match_discipline(self._prog(), "Formule 1 : Grand Prix", "", "f1")
+
+    def test_foot_excludes_american_football(self):
+        assert not match_discipline(self._prog(), "Football américain : NFL", "", "foot")
+        assert not match_discipline(self._prog(), "NFL", "American football", "football")
+        # …sauf si du vrai football est aussi mentionné
+        assert match_discipline(self._prog("Football"), "Football américain", "", "foot")
+
+    def test_no_match(self):
+        assert not match_discipline(self._prog("Football"), "Ligue 1", "", "tennis")
+
+
+class TestSportWithDiscipline:
+    def test_no_discipline_returns_all(self):
+        assert len(sport(None)) == 4
+
+    def test_filters_by_discipline(self):
+        assert sport("tennis") == ["EUROSPORT1.fr"]
+        assert sport("rugby") == ["RMCSport1.fr"]          # via la description
+        assert sport("foot") == ["beINSPORTS1.fr"]         # via la catégorie
+        assert sport("f1") == ["CANAL+SPORT360.fr"]        # alias
+
+    def test_unknown_discipline_returns_nothing(self):
+        assert sport("curling") == []
+
+
+class TestLiveFilter:
+    def test_kind(self):
+        assert live_filter_kind(None) is None
+        assert live_filter_kind("BEIN") == "channels"
+        assert live_filter_kind("tennis") == "discipline"
+
+    def test_channel_groups(self):
+        assert live("canal") == ["CANAL+SPORT360.fr"]
+        assert live("bein") == ["beINSPORTS1.fr"]        # ignoré avant : affichait tout
+        assert live("rmc") == ["RMCSport1.fr"]
+        assert live("eurosport") == ["EUROSPORT1.fr"]
+
+    def test_discipline(self):
+        assert live("tennis") == ["EUROSPORT1.fr"]
+        assert live("Rugby") == ["RMCSport1.fr"]
+
+    def test_no_filter_returns_all(self):
+        assert len(live(None)) == 4
+
+
+class TestCallbackSport:
+    """Le callback_data porte la discipline : sport_<pays>:<jour>[:<discipline>]."""
+
+    def _run(self, data):
+        import callbacks
+        query = MagicMock()
+        query.data = data
+        query.answer = AsyncMock()
+        query.edit_message_text = AsyncMock()
+        update = MagicMock(callback_query=query)
+        with patch.object(callbacks, "load_epg", AsyncMock(return_value=root())), \
+             patch.object(callbacks, "build_sport_results",
+                          return_value=([{"x": 1}], "Lundi", FIXED_UTC_NOW)) as build, \
+             patch.object(callbacks, "send_type_blocs", AsyncMock()) as send:
+            asyncio.run(callbacks.callback_sport(update, MagicMock()))
+        return build, send, query
+
+    def test_without_discipline(self):
+        build, send, _ = self._run("sport_gb:2")
+        args, kwargs = build.call_args
+        assert args[1] == 2 and kwargs["country"] == "gb" and kwargs["discipline"] is None
+
+    def test_with_discipline(self):
+        build, send, _ = self._run("sport_fr:0:tennis")
+        assert build.call_args.kwargs["discipline"] == "tennis"
+        assert "tennis" in send.call_args.kwargs["header"]
+
+    def test_no_result_message_mentions_discipline(self):
+        import callbacks
+        query = MagicMock(data="sport_fr:0:curling", answer=AsyncMock(), edit_message_text=AsyncMock())
+        with patch.object(callbacks, "load_epg", AsyncMock(return_value=root())), \
+             patch.object(callbacks, "build_sport_results", return_value=([], "Lundi", FIXED_UTC_NOW)), \
+             patch.object(callbacks, "send_type_blocs", AsyncMock()) as send:
+            asyncio.run(callbacks.callback_sport(MagicMock(callback_query=query), MagicMock()))
+        send.assert_not_called()
+        assert "curling" in query.edit_message_text.call_args.args[0]

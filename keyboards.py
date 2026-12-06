@@ -18,14 +18,17 @@ def country_keyboard(action: str) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton("🌍 Tous les pays", callback_data="search:all")])
     return InlineKeyboardMarkup(rows)
 
-def day_keyboard(action: str) -> InlineKeyboardMarkup:
-    """Crée un clavier jour (aujourd'hui, demain, etc.)."""
+def day_keyboard(action: str, suffix: str = "") -> InlineKeyboardMarkup:
+    """Crée un clavier jour (aujourd'hui, demain, etc.).
+
+    `suffix` est ajouté après le jour dans le callback_data (ex. ":tennis").
+    """
     now_local = now_paris()
     keyboard  = []
     for i in range(7):
         jour  = now_local + timedelta(days=i)
         label = "Aujourd'hui" if i == 0 else ("Demain" if i == 1 else jour.strftime("%A %d %B"))
-        keyboard.append([InlineKeyboardButton(label.capitalize(), callback_data=f"{action}:{i}")])
+        keyboard.append([InlineKeyboardButton(label.capitalize(), callback_data=f"{action}:{i}{suffix}")])
     return InlineKeyboardMarkup(keyboard)
 
 def nouveautes_type_keyboard(day_offset: int) -> InlineKeyboardMarkup:
