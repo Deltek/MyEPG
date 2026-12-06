@@ -7,6 +7,16 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- `/sport [pays] [discipline]` — filtre le sport du jour par discipline : `/sport tennis`, `/sport gb rugby`, `/sport f1`. Recherche dans le titre, la description et les catégories, sans accents ni majuscules ; alias `f1` → Formule 1 ; `foot` exclut le football américain ; message dédié si rien ne correspond
+- `/live <discipline>` — lives en cours d'une discipline (`/live rugby`)
+
+### Fixed
+- `/live bein`, `/live rmc` (annoncés dans le README et l'aide) étaient ignorés et affichaient tout ; ajout de `/live eurosport`
+
+### Changed
+- +22 tests (normalisation, correspondance, filtres, callback) — 208 tests au total
+
 ---
 
 ## [1.12.2] - 2026-12-06

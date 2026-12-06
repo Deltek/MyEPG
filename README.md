@@ -14,9 +14,9 @@ Un bot Telegram intelligent pour consulter les programmes TV en temps réel. Acc
 ### 🎬 Filtres Spécialisés
 - **`/film [pays]`** — Films de la soirée (FR/GB)
 - **`/series [pays]`** — Séries de la soirée (FR/GB)
-- **`/sport [pays]`** — Sports du jour (FR/GB)
+- **`/sport [pays] [discipline]`** — Sports du jour (FR/GB), filtrable par discipline : `/sport tennis`, `/sport gb rugby`, `/sport f1`
 - **`/sporttnt`** — Sport du jour sur les chaînes TNT FR
-- **`/live [filtre]`** — Lives en cours (canal, bein, rmc...)
+- **`/live [filtre]`** — Lives en cours, filtrés par groupe de chaînes (`canal`, `bein`, `rmc`, `eurosport`) ou par discipline (`/live tennis`)
 - **`/nouveautes`** — Programmes inédits
 
 ### 📊 Résumés & Analyses
