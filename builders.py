@@ -3,15 +3,12 @@
 # ============================================================
 
 from datetime import datetime, timedelta, timezone
-from collections import defaultdict
-import xml.etree.ElementTree as ET
 
-from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY
+from config import CH_TNT_FR, CH_SPORT_FR, CH_SPORT_BY_COUNTRY
+from programmes import prog_times, in_window, to_result
 from utils import (
-    jour_fr, episode_label,
-    parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories,
-    duree_str, is_sport_filler, is_epg_placeholder, is_nouveautes_filler, clean_name, now_paris,
-    _normalize, _strip_accents,
+    jour_fr, get_channels, clean_title, duree_str, is_sport_filler, is_epg_placeholder,
+    is_nouveautes_filler, now_paris, compact_text,
 )
 
 # ── Filtre par discipline (/sport tennis, /live rugby…) ───────────────────
@@ -30,13 +27,13 @@ _DISCIPLINE_EXCLUDE = {
 
 def normalize_discipline(text: str) -> str:
     """Normalise une discipline saisie (vide si rien d'exploitable)."""
-    return _normalize(_strip_accents(text or ""))[:_DISCIPLINE_MAX_LEN]
+    return compact_text(text)[:_DISCIPLINE_MAX_LEN]
 
 def match_discipline(prog, title: str, desc: str, discipline: str) -> bool:
     """Vrai si la discipline (normalisée) apparaît dans le titre, la description ou les catégories."""
     terms = _DISCIPLINE_ALIASES.get(discipline, (discipline,))
     cats  = " ".join(c.text for c in prog.findall("category") if c.text)
-    hay   = _normalize(_strip_accents(f"{title} {desc} {cats}"))
+    hay   = compact_text(f"{title} {desc} {cats}")
     for excluded in _DISCIPLINE_EXCLUDE.get(discipline, ()):
         hay = hay.replace(excluded, "")
     return any(t in hay for t in terms)
@@ -105,29 +102,8 @@ def build_soir_results(root, day_offset: int, country: str = "fr"):
     channels                       = _get_channels(root, country)
     now_utc                        = datetime.now(tz=timezone.utc)
     start_utc, end_utc, jour_label = _time_window(day_offset, 19, 0)
-    ch_tnt_set                     = set(CH_TNT_FR)
-    results                        = []
-
-    for prog in iter_progs(root, ch_tnt_set, country):
-        cid       = prog.get("channel", "")
-        start_str = prog.get("start", "")
-        stop_str  = prog.get("stop",  "")
-        if not start_str or not stop_str:
-            continue
-        try:
-            start = parse_xmltv_time(start_str)
-            stop  = parse_xmltv_time(stop_str)
-        except ValueError:
-            continue
-        if start_utc <= start < end_utc:
-            title = clean_title(prog.findtext("title", default="Inconnu"))
-            desc  = prog.findtext("desc") or ""
-            results.append({
-                "start": start, "stop": stop, "title": title,
-                "desc": clean_desc(desc, title), "channel": channels.get(cid, cid),
-                "ch_id": cid, "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
-            })
-
+    progs   = iter_progs(root, set(CH_TNT_FR), country)
+    results = [to_result(p, start, stop, channels) for p, start, stop in in_window(progs, start_utc, end_utc)]
     return results, channels, jour_label, now_utc
 
 def build_type_results(root, day_offset: int, filter_fn, min_duration: int = 0, ch_set: set = None,
@@ -139,37 +115,14 @@ def build_type_results(root, day_offset: int, filter_fn, min_duration: int = 0, 
     channels                       = _get_channels(root, country)
     now_utc                        = datetime.now(tz=timezone.utc)
     start_utc, end_utc, jour_label = _time_window(day_offset, hour_start, hour_end)
-    search_set                     = ch_set if ch_set is not None else set(CH_TNT_FR)
-    results                        = []
-
-    for prog in iter_progs(root, search_set, country):
-        if filter_fn is not None and not filter_fn(prog):
-            continue
-        cid       = prog.get("channel", "")
-        start_str = prog.get("start", "")
-        stop_str  = prog.get("stop",  "")
-        if not start_str or not stop_str:
-            continue
-        try:
-            start = parse_xmltv_time(start_str)
-            stop  = parse_xmltv_time(stop_str)
-        except ValueError:
-            continue
-        if start_utc <= start < end_utc:
-            mins = int((stop - start).total_seconds() // 60)
-            if mins < min_duration:
-                continue
-            title = clean_title(prog.findtext("title", default="Inconnu"))
-            desc  = prog.findtext("desc") or ""
-            results.append({
-                "start": start, "stop": stop, "title": title,
-                "desc": clean_desc(desc, title),
-                "channel": clean_name(channels.get(cid, cid)),
-                "ch_id": cid,
-                "cats": get_categories(prog), "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
-            })
-
+    progs = iter_progs(root, ch_set if ch_set is not None else set(CH_TNT_FR), country)
+    if filter_fn is not None:
+        progs = (p for p in progs if filter_fn(p))
+    results = [
+        to_result(p, start, stop, channels)
+        for p, start, stop in in_window(progs, start_utc, end_utc)
+        if (stop - start).total_seconds() // 60 >= min_duration
+    ]
     return results, jour_label, now_utc
 
 def build_sport_results(root, day_offset: int, ch_list: list = None, country: str = "fr",
@@ -180,47 +133,23 @@ def build_sport_results(root, day_offset: int, ch_list: list = None, country: st
     programmes qui la mentionnent (titre, description ou catégorie).
     `only_live` ne garde que les programmes marqués en direct (<live/>).
     """
-    if ch_list is None:
-        ch_list = CH_SPORT_FR
-
     channels                       = _get_channels(root, country)
     now_utc                        = datetime.now(tz=timezone.utc)
     start_utc, end_utc, jour_label = _time_window(day_offset, 6, 0)
-    sport_set                      = set(ch_list)
     results                        = []
-
-    for prog in iter_progs(root, sport_set, country):
-        cid       = prog.get("channel", "")
-        start_str = prog.get("start", "")
-        stop_str  = prog.get("stop",  "")
-        if not start_str or not stop_str:
-            continue
-        try:
-            start = parse_xmltv_time(start_str)
-            stop  = parse_xmltv_time(stop_str)
-        except ValueError:
-            continue
+    for prog, start, stop in in_window(iter_progs(root, set(CH_SPORT_FR if ch_list is None else ch_list), country), start_utc, end_utc):
         if stop <= now_utc:
             continue
-        if start_utc <= start < end_utc:
-            title = clean_title(prog.findtext("title", default="Inconnu"))
-            if is_sport_filler(title):
-                continue
-            desc = prog.findtext("desc") or ""
-            if discipline and not match_discipline(prog, title, desc, discipline):
-                continue
-            if only_live and prog.find("live") is None:
-                continue
-            results.append({
-                "start": start, "stop": stop, "title": title,
-                "desc": clean_desc(desc, title),
-                "channel": clean_name(channels.get(cid, cid)),
-                "ch_id": cid,
-                "cats": get_categories(prog), "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
-                "placeholder": is_epg_placeholder(title, desc),
-            })
-
+        title = clean_title(prog.findtext("title", default="Inconnu"))
+        if is_sport_filler(title):
+            continue
+        desc = prog.findtext("desc") or ""
+        if discipline and not match_discipline(prog, title, desc, discipline):
+            continue
+        if only_live and prog.find("live") is None:
+            continue
+        results.append(to_result(prog, start, stop, channels, title=title, desc=desc,
+                                 placeholder=is_epg_placeholder(title, desc)))
     return results, jour_label, now_utc
 
 WEEK_DAYS = 7
@@ -265,14 +194,10 @@ def build_maintenant_sport(root, filtre: str = None, country: str = "fr",
     only_live  = only_live or kind == "live"
     results    = []
     for prog in iter_progs(root, sport_set, country):
-        cid = prog.get("channel", "")
-        try:
-            start = parse_xmltv_time(prog.get("start", ""))
-            stop  = parse_xmltv_time(prog.get("stop",  ""))
-        except ValueError:
+        times = prog_times(prog)
+        if not times or not (times[0] <= now_utc < times[1]):
             continue
-        if not (start <= now_utc < stop):
-            continue
+        start, stop = times
         title = clean_title(prog.findtext("title", default=""))
         if is_sport_filler(title):
             continue
@@ -281,14 +206,9 @@ def build_maintenant_sport(root, filtre: str = None, country: str = "fr",
             continue
         if only_live and prog.find("live") is None:
             continue
-        results.append({
-            "start": start, "stop": stop, "title": title,
-            "desc": clean_desc(desc, title),
-            "channel": clean_name(channels.get(cid, cid)), "ch_id": cid,
-            "duree_reste": duree_str(now_utc, stop),
-            "placeholder": is_epg_placeholder(title, desc),
-            "live": prog.find("live") is not None, "episode": episode_label(prog),
-        })
+        results.append(to_result(prog, start, stop, channels, title=title, desc=desc,
+                                 duree_reste=duree_str(now_utc, stop),
+                                 placeholder=is_epg_placeholder(title, desc)))
     results.sort(key=lambda x: ch_order.get(x["ch_id"], 99))
     return results
 
@@ -297,31 +217,12 @@ def build_nouveautes_tnt(root, day_offset: int, country: str = "fr"):
     channels                       = _get_channels(root, country)
     now_utc                        = datetime.now(tz=timezone.utc)
     start_utc, end_utc, jour_label = _time_window(day_offset, 19, 0)
-    ch_set                         = set(CH_TNT_FR)
-    results                        = []
-    for prog in iter_progs(root, ch_set, country):
-        if prog.find("new") is None:
-            continue
-        cid = prog.get("channel", "")
-        try:
-            start = parse_xmltv_time(prog.get("start", ""))
-            stop  = parse_xmltv_time(prog.get("stop",  ""))
-        except ValueError:
-            continue
-        if not (start_utc <= start < end_utc):
-            continue
+    inedits = (p for p in iter_progs(root, set(CH_TNT_FR), country) if p.find("new") is not None)
+    results = []
+    for prog, start, stop in in_window(inedits, start_utc, end_utc):
         title = clean_title(prog.findtext("title", default=""))
-        if is_nouveautes_filler(title):
-            continue
-        desc = prog.findtext("desc") or ""
-        results.append({
-            "start": start, "stop": stop, "title": title,
-            "desc": clean_desc(desc, title),
-            "channel": clean_name(channels.get(cid, cid)),
-            "ch_id": cid, "cats": get_categories(prog),
-            "duree": duree_str(start, stop), "new": True, "placeholder": False,
-                "live": prog.find("live") is not None, "episode": episode_label(prog),
-        })
+        if not is_nouveautes_filler(title):
+            results.append(to_result(prog, start, stop, channels, title=title, placeholder=False))
     return results, jour_label, now_utc
 
 def build_prime_results(root, day_offset: int, ch_set: set = None, country: str = "fr"):
@@ -332,61 +233,16 @@ def build_prime_results(root, day_offset: int, ch_set: set = None, country: str 
     jour_label = jour_fr(base)
     start_utc  = base.replace(hour=20, minute=0,  second=0, microsecond=0).astimezone(timezone.utc)
     end_utc    = base.replace(hour=22, minute=30, second=0, microsecond=0).astimezone(timezone.utc)
-    search_set = ch_set if ch_set is not None else set(CH_TNT_FR)
-    results    = []
-    for prog in iter_progs(root, search_set, country):
-        cid       = prog.get("channel", "")
-        start_str = prog.get("start", "")
-        stop_str  = prog.get("stop",  "")
-        if not start_str or not stop_str:
-            continue
-        try:
-            start = parse_xmltv_time(start_str)
-            stop  = parse_xmltv_time(stop_str)
-        except ValueError:
-            continue
-        if start_utc <= start < end_utc:
-            title = clean_title(prog.findtext("title", default="Inconnu"))
-            desc  = prog.findtext("desc") or ""
-            results.append({
-                "start": start, "stop": stop, "title": title,
-                "desc": clean_desc(desc, title),
-                "channel": clean_name(channels.get(cid, cid)),
-                "ch_id": cid, "cats": get_categories(prog),
-                "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
-            })
+    progs      = iter_progs(root, ch_set if ch_set is not None else set(CH_TNT_FR), country)
+    results    = [to_result(p, start, stop, channels) for p, start, stop in in_window(progs, start_utc, end_utc)]
     return results, jour_label, now_utc
 
 def build_nuit_results(root, day_offset: int, ch_list: list = None, country: str = "fr"):
     """Construit les résultats nuit (00h-06h) TNT FR."""
-    if ch_list is None:
-        ch_list = CH_TNT_FR
     channels                       = _get_channels(root, country)
     now_utc                        = datetime.now(tz=timezone.utc)
     start_utc, end_utc, jour_label = _time_window(day_offset, 0, 6)
-    search_set                     = set(ch_list)
-    results                        = []
-    for prog in iter_progs(root, search_set, country):
-        cid       = prog.get("channel", "")
-        start_str = prog.get("start", "")
-        stop_str  = prog.get("stop",  "")
-        if not start_str or not stop_str:
-            continue
-        try:
-            start = parse_xmltv_time(start_str)
-            stop  = parse_xmltv_time(stop_str)
-        except ValueError:
-            continue
-        if start_utc <= start < end_utc:
-            title = clean_title(prog.findtext("title", default="Inconnu"))
-            desc  = prog.findtext("desc") or ""
-            results.append({
-                "start": start, "stop": stop, "title": title,
-                "desc": clean_desc(desc, title),
-                "channel": clean_name(channels.get(cid, cid)),
-                "ch_id": cid, "cats": get_categories(prog),
-                "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
-            })
+    progs   = iter_progs(root, set(CH_TNT_FR if ch_list is None else ch_list), country)
+    results = [to_result(p, start, stop, channels) for p, start, stop in in_window(progs, start_utc, end_utc)]
     return results, jour_label, now_utc
+

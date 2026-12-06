@@ -8,23 +8,21 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 
-from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, EPG_SOURCES
+from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, EPG_SOURCES
 from utils import (
-    now_paris, get_ch_id_by_name, channel_suggestions, sanitize_md, clean_name,
-    get_channels, duree_str,
-    is_film, is_serie, is_sport, badges,
+    get_ch_id_by_name, channel_suggestions, country_of, sanitize_md, clean_name, get_channels,
+    duree_str, badges,
 )
 from epg_loader import load_epg, get_epg_channels
 from epg_query import get_programmes_for_channel
 from builders import (
-    build_soir_results, build_type_results, build_sport_results,
-    build_maintenant_sport, build_prime_results, build_nuit_results, iter_progs,
-    normalize_discipline, live_filter_kind, split_live_keyword,
+    build_soir_results, build_maintenant_sport, iter_progs, normalize_discipline,
+    live_filter_kind, split_live_keyword,
 )
 from analytics import compute_doublons, compute_trending
-from senders import send_soir_blocs, send_type_blocs, _SEP
-from keyboards import country_keyboard, day_keyboard, chaines_rapides_keyboard
-from logger_utils import logger
+from senders import send_soir_blocs, _SEP
+from keyboards import country_keyboard, day_keyboard
+from error_handler import report_failure
 
 def _channels(root, country: str) -> dict:
     cached = get_epg_channels(country)
@@ -84,9 +82,8 @@ async def _send_maintenant_chaine(reply_fn, country: str, cid: str):
             nxt_tag = badges(nxt)
             texte  += f"\n⏭ À {h} : _{sanitize_md(nxt['title'])}{nxt_tag}_"
         await reply_fn(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur _send_maintenant_chaine")
-        await reply_fn("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(reply_fn, "Erreur _send_maintenant_chaine")
 
 async def _maintenant_sport(update: Update, country: str = "fr"):
     """Affiche les sports en cours (/maintenant sport [pays])."""
@@ -112,9 +109,8 @@ async def _maintenant_sport(update: Update, country: str = "fr"):
         if len(texte) > 4096:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def maintenant(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.args:
@@ -136,7 +132,7 @@ async def maintenant(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 parse_mode="MarkdownV2"
             )
             return
-        country = "gb" if cid.endswith(".uk") else "fr"
+        country = country_of(cid)
         await _send_maintenant_chaine(update.message.reply_text, country, cid)
         return
     await update.message.reply_text(
@@ -170,9 +166,8 @@ async def demain(update: Update, context: ContextTypes.DEFAULT_TYPE):
             send_fn=lambda t, **kw: update.message.reply_text(t, parse_mode="MarkdownV2", **kw),
             edit_fn=lambda t, **kw: msg.edit_text(t, parse_mode="MarkdownV2", **kw),
         )
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def nuit(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -259,9 +254,8 @@ async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if len(texte) > 4096:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur /live")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur /live")
 
 async def nouveautes(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -288,9 +282,8 @@ async def resume(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if len(texte) > 4096:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def soir5(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = await update.message.reply_text("🗓 Chargement des 5 prochains soirs…")
@@ -316,9 +309,8 @@ async def soir5(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if len(texte) > 4096:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def doublons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = await update.message.reply_text("🔁 Recherche des doublons TNT…")
@@ -341,9 +333,8 @@ async def doublons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if len(texte) > 4096:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def trending(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = await update.message.reply_text("📈 Calcul des tendances…")
@@ -360,9 +351,8 @@ async def trending(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for i, (title, count) in enumerate(top, 1):
             texte += f"{i}\\. {sanitize_md(title)} ×{count}\n"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def chaine(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
@@ -384,7 +374,7 @@ async def chaine(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="MarkdownV2"
         )
         return
-    country = "gb" if cid.endswith(".uk") else "fr"
+    country = country_of(cid)
     msg = await update.message.reply_text("⏳ Chargement…")
     try:
         root     = await load_epg(country)
@@ -405,9 +395,8 @@ async def chaine(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if p.get("desc"):
                 texte += f"   📝 {sanitize_md(p['desc'])}\n"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def prochain(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
@@ -429,7 +418,7 @@ async def prochain(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="MarkdownV2"
         )
         return
-    country = "gb" if cid.endswith(".uk") else "fr"
+    country = country_of(cid)
     msg = await update.message.reply_text("⏳ Chargement…")
     try:
         root     = await load_epg(country)
@@ -456,9 +445,8 @@ async def prochain(update: Update, context: ContextTypes.DEFAULT_TYPE):
             label = "Ensuite" if current else "Prochain"
             texte += f"▶️ {label} : {_ligne(nxt)}\n"
         await msg.edit_text(texte, parse_mode="MarkdownV2")
-    except Exception as e:
-        logger.exception("Erreur handler")
-        await msg.edit_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(msg.edit_text, "Erreur handler")
 
 async def chaines(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(

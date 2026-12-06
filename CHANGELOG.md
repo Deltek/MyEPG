@@ -9,6 +9,17 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ---
 
+## [1.17.1] - 2026-12-06
+
+### Changed
+- Refactor sans changement visible (sorties identiques vérifiées sur les EPG réels : 89 jeux de résultats, 10 391 lignes) :
+  - nouveau module `programmes.py` (`prog_times`, `in_window`, `to_result`) : la conversion programme EPG → résultat, recopiée une dizaine de fois, n'existe plus qu'en un endroit (builders, recherche, chaîne, calendrier, alertes, catégories) ;
+  - normalisation de texte unifiée dans `utils` (`strip_accents`, `normalize_text`, `compact_text`) à la place de 5 fonctions et d'imports de noms privés ;
+  - `error_handler.report_failure` remplace 23 blocs « log + message d'erreur » (et ne plante plus si le message ne peut pas être modifié) ; `utils.country_of` et `senders.markdown_fns` remplacent des copies ;
+  - imports inutilisés retirés (13 modules) ; 408 tests (#128)
+
+---
+
 ## [1.17.0] - 2026-12-06
 
 ### Added

@@ -2,9 +2,9 @@
 # KEYBOARDS — Générateurs de claviers inline Telegram
 # ============================================================
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from config import EPG_SOURCES, TZ_PARIS
+from config import EPG_SOURCES
 from utils import now_paris, jour_fr
 
 def country_keyboard(action: str) -> InlineKeyboardMarkup:

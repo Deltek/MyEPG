@@ -51,3 +51,15 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
         f"error:{type(error).__name__}:{where}",
         f"❌ Erreur non gérée ({where})\n{type(error).__name__}: {str(error)[:300]}\n\nDétails : /logs",
     )
+
+# ── Échec d'une commande : message générique à l'utilisateur ─────────────
+ERREUR_GENERIQUE = "❌ Une erreur est survenue, réessaie dans quelques instants."
+
+async def report_failure(reply, where: str) -> None:
+    """À appeler dans un `except` : logge l'exception en cours (traceback,
+    visible dans /logs) et prévient l'utilisateur via `reply(texte)`."""
+    logger.exception(where)
+    try:
+        await reply(ERREUR_GENERIQUE)
+    except Exception as e:                     # message supprimé, bouton expiré…
+        logger.warning(f"Message d'erreur non envoyé : {type(e).__name__}: {e}")

@@ -8,7 +8,7 @@ from config import TZ_PARIS, EPG_SOURCES, SEARCH_PAGE_SIZE
 from utils import sanitize_md, get_channels, badges
 from epg_loader import load_epg, get_epg_channels
 from analytics import search_programmes, paginate
-from logger_utils import logger
+from error_handler import report_failure
 
 def _channels(root, country: str) -> dict:
     cached = get_epg_channels(country)
@@ -52,6 +52,5 @@ async def do_recherche(update: Update, mot: str, pays: str, page: int = 0, conte
         if len(texte) > 4000:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
         await query.message.reply_text(texte, parse_mode="MarkdownV2", reply_markup=markup)
-    except Exception as e:
-        logger.exception("Erreur do_recherche")
-        await query.message.reply_text("❌ Une erreur est survenue, réessaie dans quelques instants.")
+    except Exception:
+        await report_failure(query.message.reply_text, "Erreur do_recherche")
