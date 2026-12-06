@@ -33,6 +33,8 @@ from callbacks import (
 from state import add_user, track_command
 from error_handler import error_handler
 from broadcast import broadcast, callback_broadcast
+from favoris import favoris
+import alertes
 
 logger = get_logger()
 
@@ -92,6 +94,9 @@ def main():
     app.add_handler(CommandHandler("chaines",    chaines))
     app.add_handler(CommandHandler("recherche",  recherche))
     app.add_handler(CommandHandler("id",         get_id))
+    app.add_handler(CommandHandler("favoris",    favoris))
+    app.add_handler(CommandHandler("alerte",     alertes.alerte))
+    app.add_handler(CommandHandler("alertes",    alertes.lister_alertes))
 
     # ── Commandes admin ────────────────────
     app.add_handler(CommandHandler("admin",      admin_panel))
@@ -130,6 +135,8 @@ def main():
     app.add_handler(CallbackQueryHandler(callback_search_page,        pattern=r"^search_page:"))
     app.add_handler(CallbackQueryHandler(callback_admin_logs,         pattern=r"^admin_logs:"))
     app.add_handler(CallbackQueryHandler(callback_broadcast,          pattern=r"^broadcast:"))
+
+    alertes.schedule(app)
 
     logger.info("Bot Programme TV démarré.")
     app.run_polling(allowed_updates=Update.ALL_TYPES)

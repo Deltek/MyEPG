@@ -29,6 +29,8 @@ Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **�
 - **`/chaine <nom>`** — Prochains programmes d'une chaîne (suggestions fuzzy si nom inconnu)
 - **`/chaines`** — Parcourir toutes les chaînes
 - **`/recherche <mot>`** — Recherche full-text (8 résultats par page)
+- **`/favoris`** — Tes chaînes favorites (`/favoris ajouter tf1`, `supprimer`, `liste`) : en ce moment et à suivre sur chacune, jusqu'à 8 chaînes
+- **`/alerte <mot>`** — Message privé quand un programme contenant ce mot commence dans l'heure (chaînes TNT et sport, vérification toutes les 15 min) ; `/alertes` pour la liste, `/alerte supprimer <mot>`
 
 ### 🔧 Admin (réservé)
 - **`/admin`** — Panneau de contrôle

@@ -7,11 +7,10 @@ from datetime import datetime, timedelta, timezone
 from telegram import Update
 from telegram.ext import ContextTypes
 
-import difflib
 
-from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, EPG_SOURCES, CH_ALIASES
+from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, EPG_SOURCES
 from utils import (
-    now_paris, get_ch_id_by_name, sanitize_md, clean_name,
+    now_paris, get_ch_id_by_name, channel_suggestions, sanitize_md, clean_name,
     get_channels, duree_str,
     is_film, is_serie, is_sport, badges,
 )
@@ -40,6 +39,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/soir  /prime `[pays]`  /demain  /nuit  /soir5\n\n"
         "🎬 *Par genre*\n"
         "/film  /series  /sport `[pays] [discipline] [direct]`  /sporttnt  /nouveautes\n\n"
+        "⭐ *Perso*\n"
+        "/favoris `[ajouter|supprimer <chaîne>]`  /alerte `<mot>`  /alertes\n\n"
         "🔍 *Recherche*\n"
         "/recherche `<mot>`  /chaine `<nom>`  /prochain `<nom>`  /chaines\n\n"
         "📈 *Tendances*\n"
@@ -121,11 +122,7 @@ async def maintenant(update: Update, context: ContextTypes.DEFAULT_TYPE):
         nom_saisi = " ".join(context.args)
         cid       = get_ch_id_by_name(nom_saisi)
         if not cid:
-            suggestions = difflib.get_close_matches(
-                nom_saisi.lower().strip(), CH_ALIASES.keys(), n=5, cutoff=0.5
-            )
-            if not suggestions:
-                suggestions = [k for k in CH_ALIASES if k.startswith(nom_saisi.lower().strip()[:2])][:5]
+            suggestions = channel_suggestions(nom_saisi)
             hint = (
                 f"\nSuggestions : {', '.join(sanitize_md(s) for s in suggestions)}"
                 if suggestions else "\nEx: tf1, m6, arte, bein1, eurosport, bbc1…"
@@ -362,11 +359,7 @@ async def chaine(update: Update, context: ContextTypes.DEFAULT_TYPE):
     nom_saisi = " ".join(context.args)
     cid       = get_ch_id_by_name(nom_saisi)
     if not cid:
-        suggestions = difflib.get_close_matches(
-            nom_saisi.lower().strip(), CH_ALIASES.keys(), n=5, cutoff=0.5
-        )
-        if not suggestions:
-            suggestions = [k for k in CH_ALIASES if k.startswith(nom_saisi.lower().strip()[:2])][:5]
+        suggestions = channel_suggestions(nom_saisi)
         hint = (
             f"\nSuggestions : {', '.join(sanitize_md(s) for s in suggestions)}"
             if suggestions else "\nEx: tf1, m6, arte, bbc1…"
@@ -411,11 +404,7 @@ async def prochain(update: Update, context: ContextTypes.DEFAULT_TYPE):
     nom_saisi = " ".join(context.args)
     cid       = get_ch_id_by_name(nom_saisi)
     if not cid:
-        suggestions = difflib.get_close_matches(
-            nom_saisi.lower().strip(), CH_ALIASES.keys(), n=5, cutoff=0.5
-        )
-        if not suggestions:
-            suggestions = [k for k in CH_ALIASES if k.startswith(nom_saisi.lower().strip()[:2])][:5]
+        suggestions = channel_suggestions(nom_saisi)
         hint = (
             f"\nSuggestions : {', '.join(sanitize_md(s) for s in suggestions)}"
             if suggestions else "\nEx: tf1, m6, arte, bbc1…"

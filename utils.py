@@ -205,3 +205,11 @@ def get_ch_id_by_name(name: str) -> str | None:
     """Trouve le channel ID à partir du nom (aliases)."""
     from config import CH_ALIASES
     return CH_ALIASES.get(name.lower().strip())
+
+def channel_suggestions(name: str, n: int = 5) -> list[str]:
+    """Alias de chaînes proches d'un nom inconnu (fautes de frappe, début du nom)."""
+    import difflib
+    from config import CH_ALIASES
+    nom = name.lower().strip()
+    return (difflib.get_close_matches(nom, CH_ALIASES.keys(), n=n, cutoff=0.5)
+            or [k for k in CH_ALIASES if k.startswith(nom[:2])][:n])
