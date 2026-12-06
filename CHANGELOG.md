@@ -9,6 +9,15 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ---
 
+## [1.12.2] - 2026-12-06
+
+### Changed
+- Empreinte mémoire de l'EPG divisée par ~3 : parsing en flux depuis le gzip (le XML décompressé n'est plus entièrement en mémoire) et arbre allégé — seuls les champs lus par le bot sont gardés (`title`, `desc`, `category`, marqueurs `new`/`episode-num`/`icon`) ; crédits, acteurs, dates, URLs d'icônes, attributs `lang` et indentation sont jetés ; chaînes répétées partagées. Sur les EPG réels : FR 206 → 90 Mo, GB 560 → 181 Mo, FR + GB au pic d'un rechargement 1459 → 431 Mo — l'EPG GB tient désormais sur le serveur de prod (885 Mo)
+- Mémoire libérée rendue au système après chaque rechargement (`malloc_trim`)
+- +5 tests (arbre allégé, chaînes partagées, taille) — 191 tests au total
+
+---
+
 ## [1.12.1] - 2026-12-06
 
 ### Fixed
