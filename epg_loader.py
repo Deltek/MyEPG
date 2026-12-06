@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 
 from config import EPG_SOURCES, CACHE_TTL
 from logger_utils import logger
+from admin_notify import notify_admin
 from utils import clean_title, parse_xmltv_time
 
 # Délai minimal entre deux tentatives de rechargement en arrière-plan après un échec.
@@ -144,7 +145,16 @@ async def _reload_locked(country: str):
     except Exception as e:
         _last_fail[country] = time.time()
         logger.error(f"Échec chargement EPG {country.upper()} : {e}")
+        garde = "ancien EPG conservé" if _cache[country]["tree"] is not None else "aucun EPG en cache"
+        await notify_admin(
+            f"epg:{country}",
+            f"⚠️ EPG {country.upper()} : échec du chargement ({garde}).\n"
+            f"{type(e).__name__}: {str(e)[:300]}",
+        )
         raise
+    if _last_fail[country]:
+        _last_fail[country] = 0.0
+        await notify_admin(f"epg-ok:{country}", f"✅ EPG {country.upper()} : chargement rétabli.")
     entry = _cache[country]
     if entry["tree"] is not None:
         _cache_prev[country]["titles"] = entry["titles"]

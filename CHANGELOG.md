@@ -9,6 +9,24 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ---
 
+## [1.16.0] - 2026-12-06
+
+### Added
+- Notification privée à l'admin (`ADMIN_USER_ID`) en cas d'erreur non gérée ou d'échec de chargement d'un EPG, puis quand le chargement est rétabli. Au plus un message par heure et par type d'erreur (les occurrences suivantes sont comptées), texte brut, tokens masqués (#113)
+
+### Fixed
+- `/sport` : les chaînes CANAL+LIVE* remplissaient la liste d'écrans génériques (« Vivez en direct les évènements de CANAL+ », ~72 % de leurs lignes) et d'écrans d'attente « A venir : … » / « Terminé : … » qui doublonnaient chaque événement. Ils sont désormais filtrés : 286 → 35 lignes CANAL+LIVE sur 4 jours, toutes des événements réels (#60)
+- `/testepg` plantait à chaque appel (`requests` utilisé sans être importé) et, quand il marchait, bloquait tout le bot jusqu'à 15 s par pays (téléchargement synchrone). Réécrit en async avec `httpx` ; message d'erreur échappé en MarkdownV2 (#108)
+
+### Changed
+- Dépendances : versions majeures bornées (`python-telegram-bot>=22,<23`…), `httpx` déclaré explicitement, `requests` retiré (#116)
+- CI en Python 3.12, comme la prod (#116)
+- Déploiement : ne part plus qu'après le succès des tests sur `main` ; vérification que le bot est connecté à Telegram et stable 20 s après le redémarrage, sinon retour automatique à la version précédente (#114)
+- Service plafonné en mémoire (`MemoryHigh=500M`, `MemoryMax=550M`, drop-in systemd versionné dans `deploy/systemd/` et installé par le déploiement) : une dérive ne tue plus que le bot (#115)
+- 321 tests au total
+
+---
+
 ## [1.15.1] - 2026-12-06
 
 ### Fixed

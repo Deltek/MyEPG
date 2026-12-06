@@ -14,6 +14,7 @@ from telegram.ext import ContextTypes, Application
 from config import BOT_VERSION, ADMIN_USER_ID, CACHE_TTL, EPG_SOURCES, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY, TZ_PARIS
 from state import BOT_START_TS, get_known_users
 from decorators import admin_only
+import admin_notify
 from logger_utils import logger, get_mem_handler
 from utils import sanitize_md, clean_name, _strip_accents
 from epg_loader import load_epg, refresh_epg, start_preload, get_cache, get_cache_prev, reset_cache
@@ -27,6 +28,7 @@ from admin_stats import (
 # ──────────────────────────────────────────
 async def post_init(app: Application) -> None:
     """Configure les commandes du bot au démarrage."""
+    admin_notify.setup(app.bot)
     cmds_publiques = [
         BotCommand("maintenant",  "En ce moment sur les chaînes"),
         BotCommand("soir",        "Programme de la soirée TNT FR"),
@@ -241,27 +243,38 @@ async def testepg(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.args:
         p = context.args[0].lower()
         if p not in EPG_SOURCES:
-            await update.message.reply_text(f"❌ Pays inconnu : `{p}`", parse_mode="MarkdownV2")
+            await update.message.reply_text(f"❌ Pays inconnu : {sanitize_md(p)}", parse_mode="MarkdownV2")
             return
         pays_cibles = [p]
     msg    = await update.message.reply_text("🔌 Test de connexion EPG…")
     lignes = ["🔌 *Test EPG*\n"]
     for country in pays_cibles:
         flag = EPG_SOURCES[country]["label"]
-        url  = EPG_SOURCES[country]["url"]
-        try:
-            t0    = time.time()
-            r     = requests.get(url, timeout=15, stream=True)
-            r.raise_for_status()
-            chunk = next(r.iter_content(chunk_size=4096), b"")
-            ms    = int((time.time() - t0) * 1000)
-            r.close()
-            lignes.append(f"{flag} ✅  ⏱ {ms}ms  📥 {len(chunk)} B")
-        except requests.Timeout:
-            lignes.append(f"{flag} ❌ Timeout \\(\\>15s\\)")
-        except Exception as e:
-            lignes.append(f"{flag} ❌ `{str(e)[:100]}`")
+        ok, detail = await probe_epg_url(EPG_SOURCES[country]["url"])
+        lignes.append(f"{flag} ✅  {sanitize_md(detail)}" if ok else f"{flag} ❌ {sanitize_md(detail)}")
     await msg.edit_text("\n\n".join(lignes), parse_mode="MarkdownV2")
+
+async def probe_epg_url(url: str, timeout: float = 15) -> tuple[bool, str]:
+    """Teste une source EPG : temps de réponse et premier bloc lu, sans tout télécharger.
+
+    Async (httpx) : un `requests.get` bloquait la boucle d'événements, donc
+    tout le bot, jusqu'à `timeout` secondes par pays (#108).
+    """
+    import httpx
+    t0 = time.monotonic()
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
+            async with client.stream("GET", url) as r:
+                r.raise_for_status()
+                chunk = b""
+                async for chunk in r.aiter_bytes(4096):
+                    break
+        ms = int((time.monotonic() - t0) * 1000)
+        return True, f"⏱ {ms}ms  📥 {len(chunk)} B"
+    except httpx.TimeoutException:
+        return False, f"Timeout (>{timeout:g}s)"
+    except Exception as e:
+        return False, f"{type(e).__name__}: {str(e)[:100]}"
 
 @admin_only
 async def top_chaines(update: Update, context: ContextTypes.DEFAULT_TYPE):

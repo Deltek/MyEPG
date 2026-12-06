@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 BOT_TOKEN     = os.getenv("BOT_TOKEN")
 ADMIN_USER_ID = int(os.getenv("ADMIN_USER_ID", "0"))
-BOT_VERSION   = "1.15.1"
+BOT_VERSION   = "1.16.0"
 
 if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN non défini dans l'environnement !")
@@ -100,6 +100,10 @@ _SPORT_TITLES_BLACKLIST = (
     "le grand debrief", "lgd 100%", "resumes des derniers matchs",
     "autour du match", "la chaine officielle de l'olympique",
     "ligue 1 mcdonald's : live audio", "pause",
+    # Chaînes CANAL+LIVE* : écran générique hors événement (~72 % de leurs
+    # lignes) et écrans d'attente qui encadrent l'événement réel (#60).
+    "vivez en direct les evenements de canal",
+    "a venir :", "a venir:", "termine :", "termine:",
 )
 
 _NOUVEAUTES_BLACKLIST = (

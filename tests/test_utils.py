@@ -130,6 +130,16 @@ class TestIsSportFiller:
     def test_case_insensitive(self):
         assert is_sport_filler("AVANT-MATCH finale") is True
 
+    def test_canal_live_slates(self):
+        """#60 : écrans des chaînes CANAL+LIVE* (générique, « A venir », « Terminé »)."""
+        assert is_sport_filler("Vivez en direct les évènements de CANAL+") is True
+        assert is_sport_filler("A venir : Aston Villa / Paris-SG") is True
+        assert is_sport_filler("À venir : Lens / Bodo/Glimt") is True
+        assert is_sport_filler("Terminé : Lens / Bodo/Glimt") is True
+        # L'événement lui-même reste affiché
+        assert is_sport_filler("Aston Villa / Paris-SG") is False
+        assert is_sport_filler("Canal Champions Club") is False
+
 
 class TestIsNouveautesFiller:
     def test_jt(self):
