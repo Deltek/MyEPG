@@ -256,7 +256,7 @@ async def callback_search_country(update: Update, context: ContextTypes.DEFAULT_
     pays  = query.data.split(":", 1)[1]
     mot   = context.user_data.get("search_mot", "")
     if not mot:
-        await query.edit_message_text("❌ Mot-clé perdu. Relance /recherche.", parse_mode="MarkdownV2")
+        await query.edit_message_text("❌ Mot\\-clé perdu\\. Relance /recherche\\.", parse_mode="MarkdownV2")
         return
     await query.edit_message_text(f"🔍 Recherche de *{sanitize_md(mot)}*…", parse_mode="MarkdownV2")
     if pays == "all":
