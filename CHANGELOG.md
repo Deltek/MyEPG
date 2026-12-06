@@ -9,6 +9,18 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ---
 
+## [1.12.1] - 2026-12-06
+
+### Fixed
+- Prod en panne depuis la 1.12.0 : le préchargement de FR **et** GB au démarrage dépassait la RAM du serveur (885 Mo, sans swap) → OOM killer en boucle. Seul FR est désormais préchargé ; GB reste chargé à la demande comme avant
+- `PTBUserWarning` au démarrage : le préchargement passe par `epg_loader.start_preload()` au lieu de `Application.create_task`
+
+### Security
+- Le token du bot apparaissait en clair dans les logs (requêtes `httpx` en INFO), donc dans journalctl et dans les logs publics du workflow Deploy. Loggers `httpx`/`httpcore` passés en WARNING + filtre qui masque tout token Telegram dans les messages et tracebacks
+- +8 tests (masquage du token, préchargement) — 186 tests au total
+
+---
+
 ## [1.12.0] - 2026-12-06
 
 ### Changed
