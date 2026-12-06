@@ -16,7 +16,7 @@ Un bot Telegram intelligent pour consulter les programmes TV en temps réel. Acc
 - **`/series [pays]`** — Séries de la soirée (FR/GB)
 - **`/sport [pays] [discipline] [direct]`** — Sports du jour (FR/GB), filtrable par discipline (`/sport tennis`, `/sport gb rugby`, `/sport f1`) et limitable aux directs (`/sport gb darts direct`). Avec un filtre, le bouton **📅 Les 7 prochains jours** affiche toute la semaine, jour par jour
 - **`/sporttnt`** — Sport du jour sur les chaînes TNT FR
-- **`/live [filtre]`** — Lives en cours, filtrés par groupe de chaînes (`canal`, `bein`, `rmc`, `eurosport`), par discipline (`/live tennis`) ou aux seuls directs (`/live direct`)
+- **`/live [filtre]`** — Lives en cours, filtrés par groupe de chaînes (`canal`, `bein`, `rmc`, `eurosport`), par discipline (`/live tennis`) ou aux seuls directs (`/live direct`) ; aussi pour le Royaume-Uni (`/live gb`, `/live gb darts direct`, groupes `sky` et `tnt`)
 
 Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **📡 Direct**. L'EPG britannique le renseigne bien ; l'EPG français beaucoup moins.
 - **`/nouveautes`** — Programmes inédits
@@ -29,6 +29,12 @@ Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **�
 - **`/chaine <nom>`** — Prochains programmes d'une chaîne (suggestions fuzzy si nom inconnu)
 - **`/chaines`** — Parcourir toutes les chaînes
 - **`/recherche <mot>`** — Recherche full-text (8 résultats par page)
+- **`/semaine <chaîne>`** — Programme complet d'une chaîne (06h → 06h) pour le jour choisi parmi les 7 prochains
+- **`/categorie [pays] [type]`** — Programmes d'une catégorie EPG sur la journée (`documentaire`, `jeunesse`, `/categorie gb comedy`) ; sans argument, liste les catégories du jour
+- **`/calendrier [pays] <titre>`** — Prochaines diffusions d'un programme, puis fichier `.ics` à ouvrir dans ton agenda (rappel 15 min avant)
+- **Mode inline** — Tape `@<bot> <titre>` (ou `@<bot> gb darts`) dans n'importe quelle conversation pour partager un programme. À activer une fois dans @BotFather : `/setinline`
+- **`/favoris`** — Tes chaînes favorites (`/favoris ajouter tf1`, `supprimer`, `liste`) : en ce moment et à suivre sur chacune, jusqu'à 8 chaînes
+- **`/alerte <mot>`** — Message privé quand un programme contenant ce mot commence dans l'heure (chaînes TNT et sport, vérification toutes les 15 min) ; `/alertes` pour la liste, `/alerte supprimer <mot>`
 
 ### 🔧 Admin (réservé)
 - **`/admin`** — Panneau de contrôle
@@ -36,7 +42,7 @@ Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **�
 - **`/cache`** — État du cache EPG
 - **`/refresh [pays]`** — Forcer rechargement
 - **`/logs`** — Dernières erreurs
-- **`/stats`** — Statistiques EPG
+- **`/stats`** — Statistiques EPG et commandes les plus utilisées
 - Et 10+ autres commandes...
 
 ---
@@ -135,6 +141,8 @@ python3 main.py
 |----------|------|-------------|
 | `BOT_TOKEN` | string | Token Telegram (obtenu via @BotFather) |
 | `ADMIN_USER_ID` | int | User ID de l'administrateur (pour `/admin` et autres commandes) |
+| `TMDB_API_KEY` | string | *Optionnel.* Clé API v3 ou jeton v4 [TMDB](https://www.themoviedb.org/settings/api) : `/film` affiche note, année et synopsis des films |
+| `DATA_DIR` | chemin | *Optionnel.* Dossier des données persistantes (défaut : `data/`) |
 
 ### Configuration Python (`config.py`)
 
@@ -228,6 +236,10 @@ Le workflow `Deploy` tourne sur le runner auto-hébergé du serveur, **après le
 
 Les logs du workflow sont publics : aucune ligne du journal n'y est affichée.
 
+Anti-flood : au-delà de 10 commandes ou clics en 30 s, un utilisateur est mis en pause quelques secondes (l'admin n'est pas limité).
+
+L'état du bot (utilisateurs connus, compteurs de commandes, données par utilisateur) est sauvegardé dans `data/bot.pickle` (hors git, variable `DATA_DIR` pour le déplacer) : il survit aux redémarrages et aux déploiements.
+
 ---
 
 ## 🐛 Troubleshooting
@@ -257,7 +269,7 @@ Le bot recharge automatiquement après 1 heure. Force : `/refresh`
 
 ### EPG
 - `/cache` — État du cache
-- `/stats` — Statistiques
+- `/stats` — Statistiques EPG + top 10 des commandes
 - `/testepg [pays]` — Tester source EPG
 - `/refresh [pays]` — Recharger cache
 
@@ -266,7 +278,8 @@ Le bot recharge automatiquement après 1 heure. Force : `/refresh`
 
 ### Utilitaires
 - `/gc` — Garbage collection
-- `/nbusers` — Utilisateurs distincts
+- `/nbusers` — Utilisateurs distincts (conservés entre redémarrages)
+- `/broadcast <message>` — Annonce à tous les utilisateurs, après aperçu et confirmation
 
 ---
 

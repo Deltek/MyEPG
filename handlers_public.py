@@ -7,11 +7,10 @@ from datetime import datetime, timedelta, timezone
 from telegram import Update
 from telegram.ext import ContextTypes
 
-import difflib
 
-from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, EPG_SOURCES, CH_ALIASES
+from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, EPG_SOURCES
 from utils import (
-    now_paris, get_ch_id_by_name, sanitize_md, clean_name,
+    now_paris, get_ch_id_by_name, channel_suggestions, sanitize_md, clean_name,
     get_channels, duree_str,
     is_film, is_serie, is_sport, badges,
 )
@@ -39,9 +38,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🌃 *Soirée*\n"
         "/soir  /prime `[pays]`  /demain  /nuit  /soir5\n\n"
         "🎬 *Par genre*\n"
-        "/film  /series  /sport `[pays] [discipline] [direct]`  /sporttnt  /nouveautes\n\n"
+        "/film  /series  /sport `[pays] [discipline] [direct]`  /sporttnt  /nouveautes\n"
+        "/categorie `[type]`\n\n"
+        "⭐ *Perso*\n"
+        "/favoris `[ajouter|supprimer <chaîne>]`  /alerte `<mot>`  /alertes\n"
+        "/calendrier `<titre>`  — ou tape `@bot <titre>` dans n'importe quelle conversation\n\n"
         "🔍 *Recherche*\n"
-        "/recherche `<mot>`  /chaine `<nom>`  /prochain `<nom>`  /chaines\n\n"
+        "/recherche `<mot>`  /chaine `<nom>`  /prochain `<nom>`  /semaine `<nom>`  /chaines\n\n"
         "📈 *Tendances*\n"
         "/trending  /doublons\n\n"
         "🌍 Pays : `fr` 🇫🇷  \\|  `gb` 🇬🇧\n"
@@ -85,13 +88,13 @@ async def _send_maintenant_chaine(reply_fn, country: str, cid: str):
         logger.exception("Erreur _send_maintenant_chaine")
         await reply_fn("❌ Une erreur est survenue, réessaie dans quelques instants.")
 
-async def _maintenant_sport(update: Update):
-    """Affiche les sports en cours."""
+async def _maintenant_sport(update: Update, country: str = "fr"):
+    """Affiche les sports en cours (/maintenant sport [pays])."""
     msg = await update.message.reply_text("⚽ Chargement du sport en cours…")
     try:
-        root    = await load_epg("fr")
+        root    = await load_epg(country)
         now_utc = datetime.now(tz=timezone.utc)
-        results = build_maintenant_sport(root)
+        results = build_maintenant_sport(root, country=country)
         if not results:
             await msg.edit_text("❌ Aucun programme sport en cours.")
             return
@@ -116,16 +119,13 @@ async def _maintenant_sport(update: Update):
 async def maintenant(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.args:
         if context.args[0].lower() == "sport":
-            await _maintenant_sport(update)
+            pays = context.args[1].lower() if len(context.args) > 1 else "fr"
+            await _maintenant_sport(update, pays if pays in EPG_SOURCES else "fr")
             return
         nom_saisi = " ".join(context.args)
         cid       = get_ch_id_by_name(nom_saisi)
         if not cid:
-            suggestions = difflib.get_close_matches(
-                nom_saisi.lower().strip(), CH_ALIASES.keys(), n=5, cutoff=0.5
-            )
-            if not suggestions:
-                suggestions = [k for k in CH_ALIASES if k.startswith(nom_saisi.lower().strip()[:2])][:5]
+            suggestions = channel_suggestions(nom_saisi)
             hint = (
                 f"\nSuggestions : {', '.join(sanitize_md(s) for s in suggestions)}"
                 if suggestions else "\nEx: tf1, m6, arte, bein1, eurosport, bbc1…"
@@ -219,22 +219,34 @@ async def sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=day_keyboard(f"sport_{pays}", suffix, week=bool(discipline or only_live))
     )
 
+def parse_live_args(args: list[str]) -> tuple[str, str | None, bool]:
+    """/live [pays] [filtre…] [direct] → (pays, filtre, only_live)."""
+    args = list(args or [])
+    pays = "fr"
+    if args and args[0].lower() in EPG_SOURCES:
+        pays = args.pop(0).lower()
+    args, only_live = split_live_keyword(args)
+    filtre = " ".join(args).lower() or None
+    return pays, filtre, only_live
+
 async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    filtre = context.args[0].lower() if context.args else None
+    pays, filtre, only_live = parse_live_args(context.args)
     msg = await update.message.reply_text("🔴 Recherche des lives sport en cours…")
     try:
-        root    = await load_epg("fr")
+        root    = await load_epg(pays)
         now_utc = datetime.now(tz=timezone.utc)
-        results = build_maintenant_sport(root, filtre=filtre)
+        results = build_maintenant_sport(root, filtre=filtre, country=pays, only_live=only_live)
         if filtre and live_filter_kind(filtre) == "discipline":
             filtre = normalize_discipline(filtre) or filtre
+        tags = [t for t in (filtre.upper() if filtre else None, "DIRECT" if only_live else None) if t]
+        flag = EPG_SOURCES[pays]["label"].split()[0]
         if not results:
-            filtre_txt = f" ({filtre.upper()})" if filtre else ""
-            await msg.edit_text(f"❌ Aucun live sport en cours{filtre_txt}.")
+            await msg.edit_text(f"❌ Aucun live sport en cours {flag}"
+                                + (f" ({', '.join(tags)})" if tags else "") + ".")
             return
         heure      = now_utc.astimezone(TZ_PARIS).strftime("%H:%M")
-        filtre_txt = f" \\({filtre.upper()}\\)" if filtre else ""
-        texte = f"🔴 *Lives sport en cours*{filtre_txt} à {heure} — {len(results)} chaîne\\(s\\)\n\n"
+        filtre_txt = f" \\({sanitize_md(', '.join(tags))}\\)" if tags else ""
+        texte = f"🔴 *Lives sport en cours {flag}*{filtre_txt} à {heure} — {len(results)} chaîne\\(s\\)\n\n"
         for r in results:
             h_start = r["start"].astimezone(TZ_PARIS).strftime("%H:%M")
             h_stop  = r["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
@@ -362,11 +374,7 @@ async def chaine(update: Update, context: ContextTypes.DEFAULT_TYPE):
     nom_saisi = " ".join(context.args)
     cid       = get_ch_id_by_name(nom_saisi)
     if not cid:
-        suggestions = difflib.get_close_matches(
-            nom_saisi.lower().strip(), CH_ALIASES.keys(), n=5, cutoff=0.5
-        )
-        if not suggestions:
-            suggestions = [k for k in CH_ALIASES if k.startswith(nom_saisi.lower().strip()[:2])][:5]
+        suggestions = channel_suggestions(nom_saisi)
         hint = (
             f"\nSuggestions : {', '.join(sanitize_md(s) for s in suggestions)}"
             if suggestions else "\nEx: tf1, m6, arte, bbc1…"
@@ -411,11 +419,7 @@ async def prochain(update: Update, context: ContextTypes.DEFAULT_TYPE):
     nom_saisi = " ".join(context.args)
     cid       = get_ch_id_by_name(nom_saisi)
     if not cid:
-        suggestions = difflib.get_close_matches(
-            nom_saisi.lower().strip(), CH_ALIASES.keys(), n=5, cutoff=0.5
-        )
-        if not suggestions:
-            suggestions = [k for k in CH_ALIASES if k.startswith(nom_saisi.lower().strip()[:2])][:5]
+        suggestions = channel_suggestions(nom_saisi)
         hint = (
             f"\nSuggestions : {', '.join(sanitize_md(s) for s in suggestions)}"
             if suggestions else "\nEx: tf1, m6, arte, bbc1…"

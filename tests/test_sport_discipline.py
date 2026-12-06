@@ -54,7 +54,7 @@ def sport(discipline, only_live=False):
 
 def live(filtre):
     with patch("builders.datetime") as mock_dt, \
-         patch("builders.CH_SPORT_FR", CH_SPORT_TEST):
+         patch.dict("builders.CH_SPORT_BY_COUNTRY", {"fr": CH_SPORT_TEST}):
         mock_dt.now.return_value = FIXED_UTC_NOW
         return sorted(r["ch_id"] for r in build_maintenant_sport(root(), filtre=filtre))
 
@@ -208,7 +208,7 @@ class TestDirect:
 
     def test_live_results_carry_live_flag(self):
         with patch("builders.datetime") as mock_dt, \
-             patch("builders.CH_SPORT_FR", CH_SPORT_TEST):
+             patch.dict("builders.CH_SPORT_BY_COUNTRY", {"fr": CH_SPORT_TEST}):
             mock_dt.now.return_value = FIXED_UTC_NOW
             res = build_maintenant_sport(root())
         assert {r["ch_id"] for r in res if r["live"]} == {"CANAL+SPORT360.fr", "EUROSPORT1.fr"}
@@ -261,3 +261,57 @@ class TestSportCommandDirect:
         assert self._run(["direct"])[0] == "sport_fr:0::d"
         assert self._run(["gb", "darts"])[0] == "sport_gb:0:darts"
         assert self._run([])[0] == "sport_fr:0"
+
+
+class TestLiveCountry:
+    """#109 : /live et /maintenant sport pour le Royaume-Uni."""
+
+    XML_GB = """<tv>
+      <channel id="SkySportsF1.uk"><display-name>Sky Sports F1</display-name></channel>
+      <channel id="TNTSports1.uk"><display-name>TNT Sports 1</display-name></channel>
+      <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="SkySportsF1.uk">
+        <title>PDC World Darts Championship</title><live/>
+      </programme>
+      <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="TNTSports1.uk">
+        <title>Premiership Rugby</title>
+      </programme>
+    </tv>"""
+
+    def _gb(self, filtre=None, only_live=False):
+        with patch("builders.datetime") as mock_dt:
+            mock_dt.now.return_value = FIXED_UTC_NOW
+            res = build_maintenant_sport(ET.fromstring(self.XML_GB), filtre=filtre,
+                                         country="gb", only_live=only_live)
+        return sorted(r["ch_id"] for r in res)
+
+    def test_gb_channels(self):
+        assert self._gb() == ["SkySportsF1.uk", "TNTSports1.uk"]
+
+    def test_gb_groups(self):
+        assert self._gb("sky") == ["SkySportsF1.uk"]
+        assert self._gb("tnt") == ["TNTSports1.uk"]
+
+    def test_discipline_plus_direct(self):
+        assert self._gb("darts", only_live=True) == ["SkySportsF1.uk"]
+        assert self._gb("rugby", only_live=True) == []
+        assert self._gb("direct") == ["SkySportsF1.uk"]
+
+    def test_parse_live_args(self):
+        from handlers_public import parse_live_args
+        assert parse_live_args([]) == ("fr", None, False)
+        assert parse_live_args(["gb", "darts", "direct"]) == ("gb", "darts", True)
+        assert parse_live_args(["direct"]) == ("fr", None, True)
+        assert parse_live_args(["GB", "Sky"]) == ("gb", "sky", False)
+        assert parse_live_args(["formule", "1"]) == ("fr", "formule 1", False)
+
+    def test_live_command_loads_country(self):
+        import handlers_public
+        msg = MagicMock(edit_text=AsyncMock())
+        update = MagicMock()
+        update.message.reply_text = AsyncMock(return_value=msg)
+        with patch.object(handlers_public, "load_epg", AsyncMock(return_value=None)) as load, \
+             patch.object(handlers_public, "build_maintenant_sport", return_value=[]) as build:
+            asyncio.run(handlers_public.live(update, MagicMock(args=["gb", "darts", "direct"])))
+        load.assert_awaited_once_with("gb")
+        assert build.call_args.kwargs == {"filtre": "darts", "country": "gb", "only_live": True}
+        assert "🇬🇧" in msg.edit_text.call_args.args[0] and "DARTS, DIRECT" in msg.edit_text.call_args.args[0]

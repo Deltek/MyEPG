@@ -21,6 +21,7 @@ from senders import send_soir_blocs, send_type_blocs, send_week_blocs
 from keyboards import chaines_rapides_keyboard, WEEK
 from epg_search import do_recherche
 from logger_utils import logger
+import tmdb
 
 def _channels(root, country: str) -> dict:
     cached = get_epg_channels(country)
@@ -113,6 +114,7 @@ async def callback_film(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ch_set            = set(CH_TNT_BY_COUNTRY.get(pays, CH_TNT_FR))
         root              = await load_epg(pays)
         results, jour_label, now_utc = build_type_results(root, day_offset, is_film, min_duration=75, ch_set=ch_set, country=pays)
+        await tmdb.enrich(results, pays)       # note, année, synopsis (si TMDB_API_KEY)
         await send_type_blocs(
             results, jour_label, now_utc,
             header=f"🎬 *Films de la soirée – {flag}*",

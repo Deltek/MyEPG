@@ -9,6 +9,32 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ---
 
+## [1.17.0] - 2026-12-06
+
+### Added
+- Persistance de l'état entre redémarrages (`PicklePersistence`, `data/bot.pickle`, hors git) : utilisateurs connus, compteurs de commandes et données par utilisateur survivent aux déploiements (#57)
+- `/stats` : top 10 des commandes les plus utilisées depuis le début du suivi ; `/nbusers` indique depuis quand les utilisateurs sont comptés (#59)
+- `/broadcast <message>` (admin) : annonce à tous les utilisateurs connus, avec aperçu et confirmation ; envoi en tâche de fond (~20 msg/s), utilisateurs ayant bloqué le bot retirés de la liste (#58)
+- `/favoris` : chaînes favorites par utilisateur (`ajouter`, `supprimer`, `liste`, 8 max) ; `/favoris` seul affiche le programme en cours et les 2 suivants sur chacune (#50)
+- `/alerte <mot>` / `/alertes` : toutes les 15 min, le bot cherche dans les EPG déjà chargés les programmes TNT et sport qui commencent dans l'heure et prévient l'utilisateur en un seul message ; chaque programme n'est signalé qu'une fois. Nécessite `python-telegram-bot[job-queue]` (ajouté aux dépendances) (#51)
+- `/live [pays]` et `/maintenant sport [pays]` pour le Royaume-Uni : `/live gb`, `/live gb darts direct` ; groupes de chaînes `sky` et `tnt` ; filtre de plusieurs mots et `direct` combinable avec une discipline (#109)
+- Numéro d'épisode affiché après le titre (« · S6E5 ») partout où apparaissent les badges, y compris dans `/recherche` (qui gagne aussi 🆕 et 📡 Direct) (#110)
+- `/semaine <chaîne>` : programme complet d'une chaîne (06h → 06h) pour le jour choisi (#55)
+- `/categorie [pays] [type]` : programmes d'une catégorie EPG sur la journée, alias `jeunesse`, `doc`, `info`… ; sans argument, catégories les plus présentes du jour (#53)
+- `/calendrier [pays] <titre>` : les 5 prochaines diffusions d'un programme, puis un fichier `.ics` (RFC 5545, rappel 15 min avant) pour l'agenda du téléphone (#112)
+- Mode inline : `@<bot> <titre>` dans n'importe quelle conversation propose jusqu'à 20 programmes à partager (à activer dans @BotFather avec `/setinline`) (#111)
+- Anti-flood : au-delà de 10 commandes ou clics en 30 s par utilisateur, les suivants sont ignorés avec un seul avertissement (admin et requêtes inline exemptés) (#56)
+- `/film` enrichi via TMDB (optionnel, variable `TMDB_API_KEY`) : note ⭐ et année après le titre, synopsis TMDB quand celui de l'EPG est absent ou trop court. Correspondance prudente sur le titre, cache 7 jours, 5 requêtes en parallèle, 8 s maximum (#62)
+
+### Fixed
+- Identifiants de chaînes absents de l'EPG : en 🇬🇧, 7 chaînes gratuites sur 17 (BBC One, BBC Two, ITV…) et 4 chaînes sport sur 15 n'affichaient jamais rien (`/soir gb`, `/chaine bbc1`, `/sport gb`…). En 🇫🇷, C8 (fermée, remplacée par T18), L'Équipe et CANAL+ FORMULA 1 (absentes de l'EPG) et franceinfo (`franceinfo:.fr`). Tous les identifiants de `config.py` et du clavier de chaînes existent désormais dans les EPG
+
+### Changed
+- 402 tests au total
+- Suggestions de chaînes factorisées (`utils.channel_suggestions`), communes à `/maintenant`, `/chaine`, `/prochain` et `/favoris`
+
+---
+
 ## [1.16.0] - 2026-12-06
 
 ### Added

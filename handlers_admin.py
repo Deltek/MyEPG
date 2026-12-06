@@ -12,7 +12,8 @@ from telegram import Update, BotCommand, BotCommandScopeChat, InlineKeyboardButt
 from telegram.ext import ContextTypes, Application
 
 from config import BOT_VERSION, ADMIN_USER_ID, CACHE_TTL, EPG_SOURCES, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY, TZ_PARIS
-from state import BOT_START_TS, get_known_users
+import state
+from state import BOT_START_TS, get_known_users, get_top_commands, tracking_since
 from decorators import admin_only
 import admin_notify
 from logger_utils import logger, get_mem_handler
@@ -29,6 +30,7 @@ from admin_stats import (
 async def post_init(app: Application) -> None:
     """Configure les commandes du bot au démarrage."""
     admin_notify.setup(app.bot)
+    state.bind(app.bot_data)
     cmds_publiques = [
         BotCommand("maintenant",  "En ce moment sur les chaînes"),
         BotCommand("soir",        "Programme de la soirée TNT FR"),
@@ -41,6 +43,11 @@ async def post_init(app: Application) -> None:
         BotCommand("sporttnt",    "Sport du jour sur la TNT"),
         BotCommand("live",        "Lives en cours — chaîne, discipline ou direct"),
         BotCommand("nouveautes",  "Inédits du jour"),
+        BotCommand("semaine",     "Programme d'une chaîne jour par jour — /semaine tf1"),
+        BotCommand("categorie",   "Programmes par catégorie — /categorie documentaire"),
+        BotCommand("calendrier",  "Ajouter un programme à ton agenda — /calendrier <titre>"),
+        BotCommand("favoris",     "Tes chaînes favorites — /favoris ajouter tf1"),
+        BotCommand("alerte",      "Alerte quand un programme commence — /alerte <mot>"),
         BotCommand("resume",      "Résumé compact en ce moment"),
         BotCommand("soir5",       "Aperçu des 5 prochains soirs"),
         BotCommand("doublons",    "Programmes en doublon TNT"),
@@ -74,6 +81,7 @@ async def post_init(app: Application) -> None:
             BotCommand("prochainexpire",    "Expiration caches ⏳"),
             BotCommand("nbusers",           "Utilisateurs 👥"),
             BotCommand("gc",               "GC Python 🧹"),
+            BotCommand("broadcast",        "Annonce à tous les utilisateurs 📣"),
             BotCommand("id",               "User ID 🆔"),
         ], scope=BotCommandScopeChat(chat_id=ADMIN_USER_ID))
 
@@ -235,7 +243,19 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"  🕐 Chargé à {loaded_at.strftime('%H:%M:%S')} "
             f"_\\(il y a {age_min}min, expire dans {expire}min\\)_"
         )
+    lignes.append(format_top_commands(get_top_commands(10)))
     await update.message.reply_text("\n\n".join(lignes), parse_mode="MarkdownV2")
+
+def format_top_commands(top: list[tuple[str, int]]) -> str:
+    """Bloc MarkdownV2 « commandes les plus utilisées » pour /stats (#59)."""
+    depuis = datetime.fromtimestamp(tracking_since(), tz=TZ_PARIS).strftime("%d/%m/%Y")
+    titre  = f"🏆 *Commandes les plus utilisées* _\\(depuis le {sanitize_md(depuis)}\\)_"
+    if not top:
+        return titre + "\n  _Aucune commande comptée pour l'instant\\._"
+    total  = sum(n for _, n in top)
+    lignes = [f"  {i}\\. /{sanitize_md(cmd)} — *{n}* \\({round(100 * n / total)} %\\)"
+              for i, (cmd, n) in enumerate(top, 1)]
+    return titre + "\n" + "\n".join(lignes)
 
 @admin_only
 async def testepg(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -401,7 +421,7 @@ async def nbusers(update: Update, context: ContextTypes.DEFAULT_TYPE):
     is_admin = ADMIN_USER_ID in get_known_users()
     await update.message.reply_text(
         f"👥 *Utilisateurs distincts*\n\n"
-        f"  Depuis le démarrage : *{total}*\n"
+        f"  Depuis le {sanitize_md(datetime.fromtimestamp(tracking_since(), tz=TZ_PARIS).strftime('%d/%m/%Y'))} : *{total}*\n"
         f"  ⏱ Uptime : `{fmt_uptime(time.time() - BOT_START_TS)}`\n"
         f"  🔧 Admin compté : {'✅' if is_admin else '❌'}\n"
         f"  _{total - (1 if is_admin else 0)} utilisateur\\(s\\) hors admin_",
