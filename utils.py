@@ -4,17 +4,32 @@
 
 import re
 import unicodedata
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 import xml.etree.ElementTree as ET
 from config import TZ_PARIS, _SPORT_TITLES_BLACKLIST, _NOUVEAUTES_BLACKLIST, _GENERIC_SPORT_WORDS, _EPG_PLACEHOLDER_DESCS
 
+@lru_cache(maxsize=1 << 17)
 def parse_xmltv_time(s: str) -> datetime:
-    """Parse un timestamp XMLTV (format: YYYYMMDDHHMMSS +HHMM)."""
+    """Parse un timestamp XMLTV (format: YYYYMMDDHHMMSS +HHMM).
+
+    Mémoïsé : les mêmes horodatages reviennent sur toutes les chaînes et à
+    chaque requête ; le cache est préchauffé au chargement de l'EPG
+    (epg_loader). Découpage manuel plutôt que strptime, nettement plus rapide.
+    Les datetime renvoyés sont immuables, donc partageables sans risque.
+    """
     dt_str, tz_str = s.strip().split(" ")
-    dt     = datetime.strptime(dt_str, "%Y%m%d%H%M%S")
+    if len(dt_str) != 14 or not dt_str.isdigit():
+        raise ValueError(f"Horodatage XMLTV invalide : {s!r}")
+    if len(tz_str) != 5 or tz_str[0] not in "+-" or not tz_str[1:].isdigit():
+        raise ValueError(f"Fuseau XMLTV invalide : {s!r}")
     sign   = 1 if tz_str[0] == "+" else -1
     offset = timedelta(hours=int(tz_str[1:3]), minutes=int(tz_str[3:5]))
-    return dt.replace(tzinfo=timezone(sign * offset))
+    return datetime(
+        int(dt_str[0:4]), int(dt_str[4:6]), int(dt_str[6:8]),
+        int(dt_str[8:10]), int(dt_str[10:12]), int(dt_str[12:14]),
+        tzinfo=timezone(sign * offset),
+    )
 
 def now_paris() -> datetime:
     """Retourne l'heure actuelle à Paris."""
