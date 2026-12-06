@@ -36,7 +36,7 @@ Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **�
 - **`/cache`** — État du cache EPG
 - **`/refresh [pays]`** — Forcer rechargement
 - **`/logs`** — Dernières erreurs
-- **`/stats`** — Statistiques EPG
+- **`/stats`** — Statistiques EPG et commandes les plus utilisées
 - Et 10+ autres commandes...
 
 ---
@@ -228,6 +228,8 @@ Le workflow `Deploy` tourne sur le runner auto-hébergé du serveur, **après le
 
 Les logs du workflow sont publics : aucune ligne du journal n'y est affichée.
 
+L'état du bot (utilisateurs connus, compteurs de commandes, données par utilisateur) est sauvegardé dans `data/bot.pickle` (hors git, variable `DATA_DIR` pour le déplacer) : il survit aux redémarrages et aux déploiements.
+
 ---
 
 ## 🐛 Troubleshooting
@@ -257,7 +259,7 @@ Le bot recharge automatiquement après 1 heure. Force : `/refresh`
 
 ### EPG
 - `/cache` — État du cache
-- `/stats` — Statistiques
+- `/stats` — Statistiques EPG + top 10 des commandes
 - `/testepg [pays]` — Tester source EPG
 - `/refresh [pays]` — Recharger cache
 
@@ -266,7 +268,8 @@ Le bot recharge automatiquement après 1 heure. Force : `/refresh`
 
 ### Utilitaires
 - `/gc` — Garbage collection
-- `/nbusers` — Utilisateurs distincts
+- `/nbusers` — Utilisateurs distincts (conservés entre redémarrages)
+- `/broadcast <message>` — Annonce à tous les utilisateurs, après aperçu et confirmation
 
 ---
 

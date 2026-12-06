@@ -6,10 +6,10 @@ import logging
 from telegram import Update
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler,
-    TypeHandler
+    TypeHandler, PicklePersistence
 )
 
-from config import BOT_TOKEN
+from config import BOT_TOKEN, DATA_DIR
 from logger_utils import get_logger
 from handlers_admin import (
     post_init, admin_panel, status, ping, version, refresh,
@@ -30,8 +30,9 @@ from callbacks import (
     callback_search_country, callback_search_page,
     callback_prime, callback_nuit, callback_admin_logs
 )
-from state import add_user
+from state import add_user, track_command
 from error_handler import error_handler
+from broadcast import broadcast, callback_broadcast
 
 logger = get_logger()
 
@@ -39,18 +40,25 @@ logger = get_logger()
 # HANDLERS GLOBAUX
 # ──────────────────────────────────────────
 async def _track_user(update: Update, context):
-    """Enregistre chaque utilisateur (group=-1 : avant tout)."""
+    """Enregistre chaque utilisateur et compte les commandes (group=-1 : avant tout)."""
     if update.effective_user:
         add_user(update.effective_user.id)
+    if update.message:
+        track_command(update.message.text)
 
 # ──────────────────────────────────────────
 # MAIN
 # ──────────────────────────────────────────
 def main():
     """Initialise et démarre le bot."""
+    # Persistance (#57) : utilisateurs connus, compteurs, user_data (favoris,
+    # alertes…) survivent aux redémarrages, donc aux déploiements.
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    persistence = PicklePersistence(filepath=DATA_DIR / "bot.pickle", update_interval=60)
     app = (
         Application.builder()
         .token(BOT_TOKEN)
+        .persistence(persistence)
         .post_init(post_init)
         .build()
     )
@@ -102,6 +110,7 @@ def main():
     app.add_handler(CommandHandler("prochainexpire", prochainexpire))
     app.add_handler(CommandHandler("nbusers",    nbusers))
     app.add_handler(CommandHandler("gc",         gc_collect))
+    app.add_handler(CommandHandler("broadcast",  broadcast))
 
     # ── Callbacks ─────────────────────────
     app.add_handler(CallbackQueryHandler(callback_maintenant_country, pattern=r"^now:[a-z]+$"))
@@ -120,6 +129,7 @@ def main():
     app.add_handler(CallbackQueryHandler(callback_search_country,     pattern=r"^search:"))
     app.add_handler(CallbackQueryHandler(callback_search_page,        pattern=r"^search_page:"))
     app.add_handler(CallbackQueryHandler(callback_admin_logs,         pattern=r"^admin_logs:"))
+    app.add_handler(CallbackQueryHandler(callback_broadcast,          pattern=r"^broadcast:"))
 
     logger.info("Bot Programme TV démarré.")
     app.run_polling(allowed_updates=Update.ALL_TYPES)

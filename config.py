@@ -3,6 +3,7 @@
 # ============================================================
 
 import os
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 BOT_TOKEN     = os.getenv("BOT_TOKEN")
@@ -16,6 +17,8 @@ CACHE_TTL        = 3600
 PAGE_SIZE        = 20
 SEARCH_PAGE_SIZE = 8
 TZ_PARIS         = ZoneInfo("Europe/Paris")
+# Données persistantes (PicklePersistence) : hors git, survivent aux déploiements.
+DATA_DIR         = Path(os.getenv("DATA_DIR", Path(__file__).resolve().parent / "data"))
 
 EPG_SOURCES = {
     "fr": {
