@@ -7,6 +7,9 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Notification privée à l'admin (`ADMIN_USER_ID`) en cas d'erreur non gérée ou d'échec de chargement d'un EPG, puis quand le chargement est rétabli. Au plus un message par heure et par type d'erreur (les occurrences suivantes sont comptées), texte brut, tokens masqués (#113)
+
 ### Fixed
 - `/sport` : les chaînes CANAL+LIVE* remplissaient la liste d'écrans génériques (« Vivez en direct les évènements de CANAL+ », ~72 % de leurs lignes) et d'écrans d'attente « A venir : … » / « Terminé : … » qui doublonnaient chaque événement. Ils sont désormais filtrés : 286 → 35 lignes CANAL+LIVE sur 4 jours, toutes des événements réels (#60)
 - `/testepg` plantait à chaque appel (`requests` utilisé sans être importé) et, quand il marchait, bloquait tout le bot jusqu'à 15 s par pays (téléchargement synchrone). Réécrit en async avec `httpx` ; message d'erreur échappé en MarkdownV2 (#108)

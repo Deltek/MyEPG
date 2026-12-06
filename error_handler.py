@@ -5,13 +5,15 @@
 # (« No error handlers are registered »), y compris les incidents bénins.
 #   - Bénins (réseau passager, bouton expiré, message inchangé) : une ligne
 #     en WARNING, sans traceback.
-#   - Le reste : ERROR avec traceback, visible dans /logs.
+#   - Le reste : ERROR avec traceback, visible dans /logs, et message privé
+#     à l'admin (admin_notify, au plus un par heure et par type d'erreur).
 
 from telegram import Update
 from telegram.error import BadRequest, NetworkError, TimedOut, RetryAfter
 from telegram.ext import ContextTypes
 
 from logger_utils import logger
+from admin_notify import notify_admin
 
 # Messages BadRequest sans conséquence (Telegram, insensible à la casse).
 _BENIGN_BAD_REQUESTS = (
@@ -45,3 +47,7 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
         logger.warning(f"Erreur bénigne ({where}) : {type(error).__name__}: {error}")
         return
     logger.error(f"Erreur non gérée ({where}) : {type(error).__name__}: {error}", exc_info=error)
+    await notify_admin(
+        f"error:{type(error).__name__}:{where}",
+        f"❌ Erreur non gérée ({where})\n{type(error).__name__}: {str(error)[:300]}\n\nDétails : /logs",
+    )
