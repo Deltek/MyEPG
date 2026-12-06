@@ -10,6 +10,7 @@
 import asyncio
 import gzip
 import time
+from io import BytesIO
 from collections import defaultdict
 import xml.etree.ElementTree as ET
 
@@ -32,33 +33,99 @@ _locks      = {country: asyncio.Lock() for country in EPG_SOURCES}
 _last_fail  = {country: 0.0 for country in EPG_SOURCES}
 _bg_tasks: dict[str, asyncio.Task] = {}
 
+# ── Empreinte mémoire ─────────────────────────────────────────────────────
+# Le serveur de prod n'a que 885 Mo de RAM (sans swap). L'arbre XML complet
+# pesait ~200 Mo pour FR et ~560 Mo pour GB : on ne garde que ce que le bot lit.
+#   - programme : attributs start/stop/channel + title, desc, category, new ;
+#     episode-num et icon ne servent qu'en présence (is_film/is_serie, /sante)
+#     → conservés comme marqueurs vides.
+#   - channel : display-name uniquement.
+# Tout le reste (credits, actor, producer, date, URLs d'icônes, attributs lang,
+# espaces d'indentation) est jeté pendant le parsing en flux.
+_KEEP_TEXT   = {"title", "desc", "category"}
+_KEEP_MARKER = {"new", "episode-num", "icon"}
+
+def _slim_programme(prog: ET.Element, pool: dict):
+    markers = set()
+    for child in list(prog):
+        tag = child.tag
+        if tag in _KEEP_TEXT:
+            child.attrib.clear()
+            child.tail = None
+            if tag != "desc" and child.text:
+                child.text = pool.setdefault(child.text, child.text)
+        else:
+            prog.remove(child)
+            if tag in _KEEP_MARKER:
+                markers.add(tag)
+    for tag in markers:
+        ET.SubElement(prog, tag)
+    for k, v in prog.attrib.items():
+        prog.attrib[k] = pool.setdefault(v, v)
+    prog.text = prog.tail = None
+
+def _slim_channel(ch: ET.Element):
+    """Ne garde que le premier display-name (celui que lit findtext)."""
+    first = ch.find("display-name")
+    for child in list(ch):
+        if child is first:
+            child.attrib.clear()
+            child.tail = None
+        else:
+            ch.remove(child)
+    ch.text = ch.tail = None
+
 def _parse_and_index(content: bytes) -> dict:
-    """Décompresse, parse et indexe un EPG. Bloquant : à exécuter dans un thread."""
-    raw      = gzip.decompress(content)
-    root     = ET.fromstring(raw)
+    """Décompresse, parse (en flux, arbre allégé) et indexe un EPG.
+
+    Bloquant : à exécuter dans un thread. Le XML décompressé n'est jamais
+    entièrement en mémoire : il est lu en flux depuis le gzip.
+    """
+    pool    = {}          # chaînes répétées partagées (horodatages, ids, catégories…)
+    idx     = defaultdict(list)
+    titles  = set()
+    nb_prog = 0
+    root    = None
+    gz      = gzip.GzipFile(fileobj=BytesIO(content))
+    for event, elem in ET.iterparse(gz, events=("start", "end")):
+        if event == "start":
+            if root is None:
+                root = elem
+            continue
+        if elem.tag == "programme":
+            _slim_programme(elem, pool)
+            nb_prog += 1
+            idx[elem.get("channel", "")].append(elem)
+            titles.add(clean_title(elem.findtext("title", default="")))
+            # Préchauffe le cache de parse_xmltv_time : les requêtes ne paient plus le parsing.
+            for attr in ("start", "stop"):
+                s = elem.get(attr)
+                if s:
+                    try:
+                        parse_xmltv_time(s)
+                    except ValueError:
+                        pass
+        elif elem.tag == "channel":
+            _slim_channel(elem)
+    if root is None:
+        raise ET.ParseError("EPG vide")
+    root.text = None
     channels = {
         ch.get("id", ""): ch.findtext("display-name", default=ch.get("id", ""))
         for ch in root.iter("channel")
     }
-    idx     = defaultdict(list)
-    titles  = set()
-    nb_prog = 0
-    for prog in root.iter("programme"):
-        nb_prog += 1
-        idx[prog.get("channel", "")].append(prog)
-        titles.add(clean_title(prog.findtext("title", default="")))
-        # Préchauffe le cache de parse_xmltv_time : les requêtes ne paient plus le parsing.
-        for attr in ("start", "stop"):
-            s = prog.get(attr)
-            if s:
-                try:
-                    parse_xmltv_time(s)
-                except ValueError:
-                    pass
     return {
         "tree": root, "channels": channels, "index": dict(idx),
-        "nb_prog": nb_prog, "size": len(raw), "titles": titles,
+        "nb_prog": nb_prog, "size": gz.tell(), "titles": titles,
     }
+
+def _release_memory():
+    """Rend au système la mémoire libérée par l'ancien EPG (glibc ne le fait pas seul)."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 async def _download(country: str) -> bytes:
     import httpx
@@ -83,9 +150,13 @@ async def _reload_locked(country: str):
         _cache_prev[country]["titles"] = entry["titles"]
     new_entry["loaded_at"] = time.time()
     entry.update(new_entry)
+    # L'ancien arbre est libéré par comptage de références (pas de cycles dans
+    # ElementTree) : pas besoin de gc.collect(), qui bloquerait la boucle.
+    del content
+    _release_memory()
     logger.info(
-        f"EPG {country.upper()} chargé : {new_entry['nb_prog']} programmes, "
-        f"{len(new_entry['channels'])} chaînes en {time.monotonic() - t0:.1f}s."
+        f"EPG {country.upper()} chargé : {entry['nb_prog']} programmes, "
+        f"{len(entry['channels'])} chaînes en {time.monotonic() - t0:.1f}s."
     )
 
 def _is_expired(entry: dict) -> bool:
@@ -124,9 +195,10 @@ async def refresh_epg(country: str):
     async with _locks[country]:
         await _reload_locked(country)
 
-# Pays préchargés au démarrage. GB n'est volontairement pas préchargé : sur le
-# serveur de prod (885 Mo de RAM, sans swap), FR + GB en mémoire déclenchent
-# l'OOM killer. GB reste chargé à la demande, comme avant la v1.12.0.
+# Pays préchargés au démarrage. GB (3× plus gros que FR) reste chargé à la
+# demande : le serveur de prod n'a que 885 Mo de RAM, sans swap. Depuis l'arbre
+# allégé (1.12.2), FR + GB tiennent (~250 Mo, ~430 Mo au pic d'un rechargement),
+# mais inutile de payer GB tant que personne ne le demande.
 PRELOAD_COUNTRIES = ("fr",)
 
 async def preload_all():
