@@ -68,6 +68,18 @@ def sanitize_md(text: str) -> str:
     """Échappe les caractères spéciaux Telegram MarkdownV2."""
     return _MD2_SPECIAL.sub(r'\\\1', text)
 
+def badges(prog: dict) -> str:
+    """Badges affichés après un titre : 🆕 inédit, 📡 direct (balise XMLTV <live/>).
+
+    📡 plutôt que 🔴, déjà utilisé pour « en cours ».
+    """
+    tags = ""
+    if prog.get("new"):
+        tags += " 🆕"
+    if prog.get("live"):
+        tags += " 📡 Direct"
+    return tags
+
 def truncate(text: str, max_len: int = 120) -> str:
     """Tronque un texte à une longueur maximale."""
     text = text.strip()

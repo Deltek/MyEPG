@@ -48,11 +48,23 @@ _LIVE_CHANNEL_GROUPS = {
     "eurosport": lambda cid: "eurosport" in cid.lower(),
 }
 
+# Mots-clés qui demandent « seulement les directs » (balise XMLTV <live/>).
+LIVE_KEYWORDS = {"direct", "live", "endirect"}
+
+def split_live_keyword(words: list[str]) -> tuple[list[str], bool]:
+    """Retire les mots-clés « direct » d'une liste d'arguments → (reste, only_live)."""
+    rest = [w for w in words if normalize_discipline(w) not in LIVE_KEYWORDS]
+    return rest, len(rest) != len(words)
+
 def live_filter_kind(filtre: str | None) -> str | None:
-    """'channels' si filtre = groupe de chaînes connu, 'discipline' sinon, None si absent."""
+    """'channels' (groupe de chaînes), 'live' (directs seulement), 'discipline', ou None."""
     if not filtre:
         return None
-    return "channels" if filtre.lower() in _LIVE_CHANNEL_GROUPS else "discipline"
+    if filtre.lower() in _LIVE_CHANNEL_GROUPS:
+        return "channels"
+    if normalize_discipline(filtre) in LIVE_KEYWORDS:
+        return "live"
+    return "discipline"
 
 def _get_channels(root, country: str) -> dict:
     """Retourne le dict channels depuis le cache ou reconstruit depuis root."""
@@ -107,7 +119,7 @@ def build_soir_results(root, day_offset: int, country: str = "fr"):
             results.append({
                 "start": start, "stop": stop, "title": title,
                 "desc": clean_desc(desc, title), "channel": channels.get(cid, cid),
-                "ch_id": cid, "new": prog.find("new") is not None,
+                "ch_id": cid, "new": prog.find("new") is not None, "live": prog.find("live") is not None,
             })
 
     return results, channels, jour_label, now_utc
@@ -145,17 +157,18 @@ def build_type_results(root, day_offset: int, filter_fn, min_duration: int = 0, 
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid,
                 "cats": get_categories(prog), "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
             })
 
     return results, jour_label, now_utc
 
 def build_sport_results(root, day_offset: int, ch_list: list = None, country: str = "fr",
-                        discipline: str | None = None):
+                        discipline: str | None = None, only_live: bool = False):
     """Construit les résultats sport avec détection fillers.
 
     `discipline` (déjà normalisée, cf. normalize_discipline) restreint aux
     programmes qui la mentionnent (titre, description ou catégorie).
+    `only_live` ne garde que les programmes marqués en direct (<live/>).
     """
     if ch_list is None:
         ch_list = CH_SPORT_FR
@@ -186,13 +199,15 @@ def build_sport_results(root, day_offset: int, ch_list: list = None, country: st
             desc = prog.findtext("desc") or ""
             if discipline and not match_discipline(prog, title, desc, discipline):
                 continue
+            if only_live and prog.find("live") is None:
+                continue
             results.append({
                 "start": start, "stop": stop, "title": title,
                 "desc": clean_desc(desc, title),
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid,
                 "cats": get_categories(prog), "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
                 "placeholder": is_epg_placeholder(title, desc),
             })
 
@@ -215,6 +230,7 @@ def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> lis
         sport_set = {cid for cid in sport_set if keep(cid)}
     elif kind == "discipline":
         discipline = normalize_discipline(filtre)
+    only_live  = kind == "live"
     results    = []
     for prog in iter_progs(root, sport_set, country):
         cid = prog.get("channel", "")
@@ -231,12 +247,15 @@ def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> lis
         desc = prog.findtext("desc") or ""
         if discipline and not match_discipline(prog, title, desc, discipline):
             continue
+        if only_live and prog.find("live") is None:
+            continue
         results.append({
             "start": start, "stop": stop, "title": title,
             "desc": clean_desc(desc, title),
             "channel": clean_name(channels.get(cid, cid)), "ch_id": cid,
             "duree_reste": duree_str(now_utc, stop),
             "placeholder": is_epg_placeholder(title, desc),
+            "live": prog.find("live") is not None,
         })
     results.sort(key=lambda x: ch_order.get(x["ch_id"], 99))
     return results
@@ -269,6 +288,7 @@ def build_nouveautes_tnt(root, day_offset: int, country: str = "fr"):
             "channel": clean_name(channels.get(cid, cid)),
             "ch_id": cid, "cats": get_categories(prog),
             "duree": duree_str(start, stop), "new": True, "placeholder": False,
+                "live": prog.find("live") is not None,
         })
     return results, jour_label, now_utc
 
@@ -302,7 +322,7 @@ def build_prime_results(root, day_offset: int, ch_set: set = None, country: str 
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid, "cats": get_categories(prog),
                 "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
             })
     return results, jour_label, now_utc
 
@@ -335,6 +355,6 @@ def build_nuit_results(root, day_offset: int, ch_list: list = None, country: str
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid, "cats": get_categories(prog),
                 "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
             })
     return results, jour_label, now_utc

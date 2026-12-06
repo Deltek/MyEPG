@@ -204,7 +204,7 @@ class TestSlimTree:
         '<category lang="en">Soap</category><category lang="en">Drama</category>'
         '<credits><actor>A</actor><producer>P</producer></credits><date>2024</date>'
         '<icon src="https://x/img.jpg"/><episode-num system="onscreen">S1E2</episode-num>'
-        '<new/><previously-shown/></programme></tv>'
+        '<new/><live/><previously-shown/></programme></tv>'
     )
 
     def _entry(self):
@@ -217,14 +217,14 @@ class TestSlimTree:
         assert prog.findtext("title") == "EastEnders"
         assert prog.findtext("desc") == "Drama in Walford."
         assert [c.text for c in prog.findall("category")] == ["Soap", "Drama"]
-        for marker in ("new", "episode-num", "icon"):          # présence seulement
+        for marker in ("new", "live", "episode-num", "icon"):  # présence seulement
             assert prog.find(marker) is not None
         assert e["channels"] == {"BBC1.uk": "BBC One"}         # premier display-name
 
     def test_drops_unused_data(self):
         e = self._entry()
         prog = e["index"]["BBC1.uk"][0]
-        assert {c.tag for c in prog} == {"title", "desc", "category", "new", "episode-num", "icon"}
+        assert {c.tag for c in prog} == {"title", "desc", "category", "new", "live", "episode-num", "icon"}
         assert all(not c.attrib for c in prog)                  # attributs lang/src/system retirés
         ch = e["tree"].find("channel")
         assert [c.tag for c in ch] == ["display-name"]
