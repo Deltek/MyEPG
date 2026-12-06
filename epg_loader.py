@@ -124,13 +124,30 @@ async def refresh_epg(country: str):
     async with _locks[country]:
         await _reload_locked(country)
 
+# Pays préchargés au démarrage. GB n'est volontairement pas préchargé : sur le
+# serveur de prod (885 Mo de RAM, sans swap), FR + GB en mémoire déclenchent
+# l'OOM killer. GB reste chargé à la demande, comme avant la v1.12.0.
+PRELOAD_COUNTRIES = ("fr",)
+
 async def preload_all():
-    """Précharge tous les EPG (au démarrage) : le premier utilisateur n'attend pas."""
-    for country in EPG_SOURCES:
+    """Précharge les EPG de PRELOAD_COUNTRIES (au démarrage) : le premier utilisateur n'attend pas."""
+    for country in PRELOAD_COUNTRIES:
         try:
             await load_epg(country)
         except Exception:
             pass  # déjà loggé ; nouvelle tentative à la prochaine demande
+
+_preload_task: asyncio.Task | None = None
+
+def start_preload() -> asyncio.Task:
+    """Lance le préchargement en tâche de fond (référence gardée pour éviter le GC).
+
+    Utilisé dans post_init plutôt que `Application.create_task`, qui avertit
+    (PTBUserWarning) quand l'application n'est pas encore démarrée.
+    """
+    global _preload_task
+    _preload_task = asyncio.get_running_loop().create_task(preload_all())
+    return _preload_task
 
 def get_cache(country: str = None):
     """Retourne le cache (ou tout le cache si country=None)."""
