@@ -31,6 +31,7 @@ from callbacks import (
     callback_prime, callback_nuit, callback_admin_logs
 )
 from state import add_user
+from error_handler import error_handler
 
 logger = get_logger()
 
@@ -53,6 +54,9 @@ def main():
         .post_init(post_init)
         .build()
     )
+
+    # ── Gestionnaire d'erreurs global ──
+    app.add_error_handler(error_handler)
 
     # ── Tracking utilisateurs (group=-1 = avant tout) ──
     app.add_handler(TypeHandler(Update, _track_user), group=-1)

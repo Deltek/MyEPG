@@ -9,6 +9,19 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ---
 
+## [1.13.1] - 2026-12-06
+
+### Fixed
+- `/recherche` : le message « Mot-clé perdu » (bouton cliqué après un redémarrage) n'était pas échappé en MarkdownV2 → refusé par Telegram, l'utilisateur restait bloqué sur « Recherche… »
+
+### Added
+- Gestionnaire d'erreurs global : les incidents bénins (réseau Telegram passager, bouton expiré, message inchangé) ne laissent qu'une ligne en WARNING ; les vraies erreurs sont loggées avec traceback et visibles dans `/logs`. Fin des « No error handlers are registered »
+
+### Changed
+- Test statique de tous les textes MarkdownV2 écrits en dur (caractères réservés non échappés) + tests du gestionnaire d'erreurs — 280 tests au total
+
+---
+
 ## [1.13.0] - 2026-12-06
 
 ### Added
