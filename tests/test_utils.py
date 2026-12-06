@@ -1,3 +1,4 @@
+import pytest
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 
@@ -22,6 +23,15 @@ class TestParseXmltvTime:
     def test_utc_offset(self):
         dt = parse_xmltv_time("20240615200000 +0000")
         assert dt.replace(tzinfo=timezone.utc) == datetime(2024, 6, 15, 20, 0, 0, tzinfo=timezone.utc)
+
+    def test_invalid_inputs_raise_value_error(self):
+        for bad in ("", "garbage", "20240101 +0100", "20241301120000 +0100", "20240101120000 0100"):
+            with pytest.raises(ValueError):
+                parse_xmltv_time(bad)
+
+    def test_memoized(self):
+        a = parse_xmltv_time("20240101120000 +0100")
+        assert parse_xmltv_time("20240101120000 +0100") is a
 
 
 class TestCleanName:
