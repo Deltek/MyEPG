@@ -15,9 +15,10 @@ from epg_query import get_programmes_for_channel
 from builders import (
     build_soir_results, build_type_results, build_sport_results,
     build_nouveautes_tnt, build_prime_results, build_nuit_results, normalize_discipline,
+    build_sport_week,
 )
-from senders import send_soir_blocs, send_type_blocs
-from keyboards import chaines_rapides_keyboard
+from senders import send_soir_blocs, send_type_blocs, send_week_blocs
+from keyboards import chaines_rapides_keyboard, WEEK
 from epg_search import do_recherche
 from logger_utils import logger
 
@@ -145,39 +146,56 @@ async def callback_series(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def callback_sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
     await query.answer()
-    # callback_data : "sport_<pays>:<jour>[:<discipline>[:d]]" (d = directs seulement)
+    # callback_data : "sport_<pays>:<jour|w>[:<discipline>[:d]]" (w = 7 prochains jours, d = directs seulement)
     action, day_str, *rest = query.data.split(":")
     pays       = action.split("_")[1] if "_" in action else "fr"
-    day_offset = int(day_str)
+    week       = day_str == WEEK
+    day_offset = 0 if week else int(day_str)
     discipline = normalize_discipline(rest[0]) if rest else ""
     only_live  = len(rest) > 1 and rest[1] == "d"
     await query.edit_message_text("⏳ Chargement du sport…")
     try:
         ch_list           = CH_SPORT_BY_COUNTRY.get(pays, CH_SPORT_FR)
         root              = await load_epg(pays)
-        results, jour_label, now_utc = build_sport_results(
-            root, day_offset, ch_list, country=pays, discipline=discipline or None,
-            only_live=only_live,
-        )
         flag              = EPG_SOURCES[pays]["label"]
         disc_txt          = f" · {sanitize_md(discipline)}" if discipline else ""
         live_txt          = " · 📡 directs" if only_live else ""
+        if week:
+            days, now_utc = build_sport_week(
+                root, ch_list, country=pays, discipline=discipline or None, only_live=only_live,
+            )
+            results    = [r for _, rs in days for r in rs]
+            jour_label = "7 prochains jours"
+        else:
+            results, jour_label, now_utc = build_sport_results(
+                root, day_offset, ch_list, country=pays, discipline=discipline or None,
+                only_live=only_live,
+            )
+        periode = sanitize_md("les 7 prochains jours" if week else jour_label)
         if only_live and not results:
             quoi = f"*{sanitize_md(discipline)}* " if discipline else ""
             await query.edit_message_text(
                 f"❌ Aucun programme {quoi}marqué en direct sur les chaînes sport "
-                f"{sanitize_md(flag)} \\({sanitize_md(jour_label)}\\)\\.\n"
+                f"{sanitize_md(flag)} \\({periode}\\)\\.\n"
                 f"💡 L'EPG ne signale pas toujours les directs \\(surtout en 🇫🇷\\) : "
                 f"essaie sans `direct`\\.",
                 parse_mode="MarkdownV2",
             )
             return
         if discipline and not results:
+            autre = "un autre mot" if week else "un autre jour, un autre mot"
             await query.edit_message_text(
                 f"❌ Aucun programme *{sanitize_md(discipline)}* sur les chaînes sport "
-                f"{sanitize_md(flag)} \\({sanitize_md(jour_label)}\\)\\.\n"
-                f"💡 Essaie un autre jour, un autre mot \\(ex\\. `foot`, `f1`\\) ou `/recherche {sanitize_md(discipline)}`\\.",
+                f"{sanitize_md(flag)} \\({periode}\\)\\.\n"
+                f"💡 Essaie {autre} \\(ex\\. `foot`, `f1`\\) ou `/recherche {sanitize_md(discipline)}`\\.",
                 parse_mode="MarkdownV2",
+            )
+            return
+        if week:
+            await send_week_blocs(
+                days, now_utc,
+                header=f"⚽ *Sport{disc_txt}{live_txt} – {flag}* · 📅 7 prochains jours",
+                **make_fns(query),
             )
             return
         await send_type_blocs(
