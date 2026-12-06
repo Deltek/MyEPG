@@ -36,14 +36,14 @@ _bg_tasks: dict[str, asyncio.Task] = {}
 # ── Empreinte mémoire ─────────────────────────────────────────────────────
 # Le serveur de prod n'a que 885 Mo de RAM (sans swap). L'arbre XML complet
 # pesait ~200 Mo pour FR et ~560 Mo pour GB : on ne garde que ce que le bot lit.
-#   - programme : attributs start/stop/channel + title, desc, category, new ;
-#     episode-num et icon ne servent qu'en présence (is_film/is_serie, /sante)
-#     → conservés comme marqueurs vides.
+#   - programme : attributs start/stop/channel + title, desc, category ;
+#     new, live (direct), episode-num et icon ne servent
+#     qu'en présence → conservés comme marqueurs vides.
 #   - channel : display-name uniquement.
 # Tout le reste (credits, actor, producer, date, URLs d'icônes, attributs lang,
 # espaces d'indentation) est jeté pendant le parsing en flux.
 _KEEP_TEXT   = {"title", "desc", "category"}
-_KEEP_MARKER = {"new", "episode-num", "icon"}
+_KEEP_MARKER = {"new", "episode-num", "icon", "live"}
 
 def _slim_programme(prog: ET.Element, pool: dict):
     markers = set()

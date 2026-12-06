@@ -5,9 +5,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from builders import (
-    normalize_discipline, match_discipline, live_filter_kind,
+    normalize_discipline, match_discipline, live_filter_kind, split_live_keyword,
     build_sport_results, build_maintenant_sport,
 )
+from utils import badges
 
 FIXED_NOW     = datetime(2024, 1, 1, 18, 0, 0, tzinfo=ZoneInfo("Europe/Paris"))
 FIXED_UTC_NOW = datetime(2024, 1, 1, 17, 0, 0, tzinfo=timezone.utc)
@@ -26,10 +27,10 @@ XML = """<tv>
     <title>Champions Cup</title><desc>Rugby à XV : Toulouse - Leinster, phase de poules.</desc>
   </programme>
   <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="EUROSPORT1.fr">
-    <title>Tennis : Open d'Australie</title>
+    <title>Tennis : Open d'Australie</title><live/>
   </programme>
   <programme start="20240101163000 +0000" stop="20240101190000 +0000" channel="CANAL+SPORT360.fr">
-    <title>Formule 1 : Grand Prix d'Abou Dhabi</title>
+    <title>Formule 1 : Grand Prix d'Abou Dhabi</title><live/>
   </programme>
 </tv>"""
 
@@ -38,12 +39,17 @@ def root():
     return ET.fromstring(XML)
 
 
-def sport(discipline):
+def sport_results(discipline, only_live=False):
     with patch("builders.now_paris", return_value=FIXED_NOW), \
          patch("builders.datetime") as mock_dt:
         mock_dt.now.return_value = FIXED_UTC_NOW
-        results, _, _ = build_sport_results(root(), 0, ch_list=CH_SPORT_TEST, discipline=discipline)
-    return sorted(r["ch_id"] for r in results)
+        results, _, _ = build_sport_results(root(), 0, ch_list=CH_SPORT_TEST,
+                                            discipline=discipline, only_live=only_live)
+    return results
+
+
+def sport(discipline, only_live=False):
+    return sorted(r["ch_id"] for r in sport_results(discipline, only_live))
 
 
 def live(filtre):
@@ -64,7 +70,7 @@ class TestNormalizeDiscipline:
         assert normalize_discipline("!!!") == ""
 
     def test_fits_in_callback_data(self):
-        cb = f"sport_gb:6:{normalize_discipline('x' * 200)}"
+        cb = f"sport_gb:6:{normalize_discipline('x' * 200)}:d"
         assert len(cb.encode()) <= 64
 
 
@@ -163,3 +169,95 @@ class TestCallbackSport:
             asyncio.run(callbacks.callback_sport(MagicMock(callback_query=query), MagicMock()))
         send.assert_not_called()
         assert "curling" in query.edit_message_text.call_args.args[0]
+
+
+class TestDirect:
+    """Badge 📡 Direct (balise XMLTV <live/>) et filtre « direct »."""
+
+    def test_badges(self):
+        assert badges({}) == ""
+        assert badges({"new": True}) == " 🆕"
+        assert badges({"live": True}) == " 📡 Direct"
+        assert badges({"new": True, "live": True}) == " 🆕 📡 Direct"
+
+    def test_split_live_keyword(self):
+        assert split_live_keyword(["darts", "direct"]) == (["darts"], True)
+        assert split_live_keyword(["Live"]) == ([], True)
+        assert split_live_keyword(["en", "direct"]) == (["en"], True)
+        assert split_live_keyword(["tennis"]) == (["tennis"], False)
+        assert split_live_keyword([]) == ([], False)
+
+    def test_live_filter_kind(self):
+        assert live_filter_kind("direct") == "live"
+        assert live_filter_kind("LIVE") == "live"
+
+    def test_results_carry_live_flag(self):
+        live_flags = {r["ch_id"]: r["live"] for r in sport_results(None)}
+        assert live_flags == {
+            "beINSPORTS1.fr": False, "RMCSport1.fr": False,
+            "EUROSPORT1.fr": True, "CANAL+SPORT360.fr": True,
+        }
+
+    def test_sport_only_live(self):
+        assert sport(None, only_live=True) == ["CANAL+SPORT360.fr", "EUROSPORT1.fr"]
+        assert sport("tennis", only_live=True) == ["EUROSPORT1.fr"]
+        assert sport("rugby", only_live=True) == []
+
+    def test_live_direct_filter(self):
+        assert live("direct") == ["CANAL+SPORT360.fr", "EUROSPORT1.fr"]
+
+    def test_live_results_carry_live_flag(self):
+        with patch("builders.datetime") as mock_dt, \
+             patch("builders.CH_SPORT_FR", CH_SPORT_TEST):
+            mock_dt.now.return_value = FIXED_UTC_NOW
+            res = build_maintenant_sport(root())
+        assert {r["ch_id"] for r in res if r["live"]} == {"CANAL+SPORT360.fr", "EUROSPORT1.fr"}
+
+
+class TestCallbackSportDirect:
+    def _run(self, data, results=([{"x": 1}], "Lundi", FIXED_UTC_NOW)):
+        import callbacks
+        query = MagicMock(data=data, answer=AsyncMock(), edit_message_text=AsyncMock())
+        with patch.object(callbacks, "load_epg", AsyncMock(return_value=root())), \
+             patch.object(callbacks, "build_sport_results", return_value=results) as build, \
+             patch.object(callbacks, "send_type_blocs", AsyncMock()) as send:
+            asyncio.run(callbacks.callback_sport(MagicMock(callback_query=query), MagicMock()))
+        return build, send, query
+
+    def test_direct_without_discipline(self):
+        build, send, _ = self._run("sport_gb:0::d")
+        kw = build.call_args.kwargs
+        assert kw["only_live"] is True and kw["discipline"] is None
+        assert "directs" in send.call_args.kwargs["header"]
+
+    def test_direct_with_discipline(self):
+        build, _, _ = self._run("sport_gb:1:darts:d")
+        kw = build.call_args.kwargs
+        assert kw["only_live"] is True and kw["discipline"] == "darts"
+
+    def test_not_direct_by_default(self):
+        build, _, _ = self._run("sport_gb:1:darts")
+        assert build.call_args.kwargs["only_live"] is False
+
+    def test_no_live_result_message(self):
+        _, send, query = self._run("sport_fr:0::d", results=([], "Lundi", FIXED_UTC_NOW))
+        send.assert_not_called()
+        msg = query.edit_message_text.call_args.args[0]
+        assert "direct" in msg and "sans `direct`" in msg
+
+
+class TestSportCommandDirect:
+    def _run(self, args):
+        import handlers_public
+        msg = MagicMock(reply_text=AsyncMock())
+        update = MagicMock(message=msg, effective_message=msg)
+        ctx = MagicMock(args=args)
+        asyncio.run(handlers_public.sport(update, ctx))
+        kb = msg.reply_text.call_args.kwargs["reply_markup"]
+        return [b.callback_data for row in kb.inline_keyboard for b in row]
+
+    def test_direct_suffix(self):
+        assert self._run(["gb", "darts", "direct"])[0] == "sport_gb:0:darts:d"
+        assert self._run(["direct"])[0] == "sport_fr:0::d"
+        assert self._run(["gb", "darts"])[0] == "sport_gb:0:darts"
+        assert self._run([])[0] == "sport_fr:0"

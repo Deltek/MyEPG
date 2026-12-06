@@ -9,7 +9,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from config import EPG_SOURCES, TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY, PAGE_SIZE, SEARCH_PAGE_SIZE
-from utils import sanitize_md, clean_name, _normalize, _strip_accents, parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories, duree_str, is_film, is_serie, is_sport, is_nouveautes_filler
+from utils import sanitize_md, badges, clean_name, _normalize, _strip_accents, parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories, duree_str, is_film, is_serie, is_sport, is_nouveautes_filler
 from epg_loader import load_epg, get_epg_channels, get_epg_index
 from epg_query import get_programmes_for_channel
 from builders import (
@@ -67,12 +67,12 @@ async def callback_maintenant_all(update: Update, context: ContextTypes.DEFAULT_
             nxt     = next((p for p in progs if p["start"] > now), None)
             nom     = clean_name(channels.get(cid, cid))
             if current:
-                new_tag = " 🆕" if current.get("new") else ""
+                new_tag = badges(current)
                 h_stop  = current["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
                 texte  += f"📺 *{sanitize_md(nom)}*\n🔴 {sanitize_md(current['title'])}{new_tag} _\\(–{h_stop}\\)_\n"
                 if nxt:
                     h_nxt   = nxt["start"].astimezone(TZ_PARIS).strftime("%H:%M")
-                    nxt_tag = " 🆕" if nxt.get("new") else ""
+                    nxt_tag = badges(nxt)
                     texte  += f"⏭ À {h_nxt} : _{sanitize_md(nxt['title'])}{nxt_tag}_\n"
             else:
                 texte += f"📺 *{sanitize_md(nom)}* — aucun programme\n"
@@ -145,20 +145,33 @@ async def callback_series(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def callback_sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query      = update.callback_query
     await query.answer()
-    # callback_data : "sport_<pays>:<jour>[:<discipline>]"
-    action, day_str, *rest = query.data.split(":", 2)
+    # callback_data : "sport_<pays>:<jour>[:<discipline>[:d]]" (d = directs seulement)
+    action, day_str, *rest = query.data.split(":")
     pays       = action.split("_")[1] if "_" in action else "fr"
     day_offset = int(day_str)
     discipline = normalize_discipline(rest[0]) if rest else ""
+    only_live  = len(rest) > 1 and rest[1] == "d"
     await query.edit_message_text("⏳ Chargement du sport…")
     try:
         ch_list           = CH_SPORT_BY_COUNTRY.get(pays, CH_SPORT_FR)
         root              = await load_epg(pays)
         results, jour_label, now_utc = build_sport_results(
-            root, day_offset, ch_list, country=pays, discipline=discipline or None
+            root, day_offset, ch_list, country=pays, discipline=discipline or None,
+            only_live=only_live,
         )
         flag              = EPG_SOURCES[pays]["label"]
         disc_txt          = f" · {sanitize_md(discipline)}" if discipline else ""
+        live_txt          = " · 📡 directs" if only_live else ""
+        if only_live and not results:
+            quoi = f"*{sanitize_md(discipline)}* " if discipline else ""
+            await query.edit_message_text(
+                f"❌ Aucun programme {quoi}marqué en direct sur les chaînes sport "
+                f"{sanitize_md(flag)} \\({sanitize_md(jour_label)}\\)\\.\n"
+                f"💡 L'EPG ne signale pas toujours les directs \\(surtout en 🇫🇷\\) : "
+                f"essaie sans `direct`\\.",
+                parse_mode="MarkdownV2",
+            )
+            return
         if discipline and not results:
             await query.edit_message_text(
                 f"❌ Aucun programme *{sanitize_md(discipline)}* sur les chaînes sport "
@@ -169,7 +182,7 @@ async def callback_sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await send_type_blocs(
             results, jour_label, now_utc,
-            header=f"⚽ *Sport{disc_txt} – {flag}* — {len(results)} programme\\(s\\)",
+            header=f"⚽ *Sport{disc_txt}{live_txt} – {flag}* — {len(results)} programme\\(s\\)",
             **make_fns(query),
             ch_order_list=ch_list,
         )

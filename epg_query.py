@@ -31,7 +31,7 @@ def get_programmes_for_channel(root, channel_id: str, limit: int = 8, country: s
             results.append({
                 "start": start, "stop": stop, "title": title,
                 "desc": clean_desc(desc, title), "cat": get_categories(prog),
-                "new": prog.find("new") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
             })
         if len(results) >= limit:
             break
