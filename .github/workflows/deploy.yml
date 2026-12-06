@@ -1,22 +1,65 @@
 name: Deploy
 
+# Déploie main sur le serveur, seulement après le succès des tests (#114).
 on:
-  push:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: self-hosted
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+
+    env:
+      APP: /home/freebox/MyEPG
+      # Commit testé (workflow_run) ; tête de main pour un lancement manuel.
+      TARGET: ${{ github.event.workflow_run.head_sha || 'origin/main' }}
 
     steps:
-      - name: Pull latest code
-        run: git -C ~/MyEPG pull origin main
+      - name: Note the running version
+        run: echo "PREV=$(git -C "$APP" rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Update code
+        run: |
+          git -C "$APP" fetch --quiet origin main
+          git -C "$APP" merge --ff-only --quiet "$TARGET"
+          git -C "$APP" log --oneline -1
 
       - name: Install dependencies
-        run: ~/MyEPG/venv/bin/pip install -r ~/MyEPG/requirements.txt --quiet
+        run: |
+          "$APP/venv/bin/pip" install -r "$APP/requirements.txt" --quiet
+
+      - name: Install systemd drop-in (memory cap)
+        run: |
+          sudo install -D -m 644 "$APP/deploy/systemd/myepg-memory.conf" \
+            /etc/systemd/system/myepg.service.d/memory.conf
+          sudo systemctl daemon-reload
 
       - name: Restart bot
-        run: sudo systemctl restart myepg
+        run: |
+          echo "SINCE=$(date '+%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
+          sudo systemctl restart myepg
 
-      - name: Check status
-        run: sudo systemctl status myepg --no-pager
+      - name: Health check
+        run: sudo "$APP/deploy/healthcheck.sh" "$SINCE"
+
+      - name: Roll back to the previous version
+        if: failure() && env.PREV != ''
+        run: |
+          echo "Retour à $PREV"
+          git -C "$APP" reset --hard --quiet "$PREV"
+          "$APP/venv/bin/pip" install -r "$APP/requirements.txt" --quiet
+          sudo systemctl restart myepg
+          sudo "$APP/deploy/healthcheck.sh" "$(date '+%Y-%m-%d %H:%M:%S' -d '-2 sec')" \
+            || echo "⚠️ La version précédente ne démarre pas non plus : intervention manuelle nécessaire."
+          exit 1

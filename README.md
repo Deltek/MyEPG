@@ -202,16 +202,31 @@ EPG Source (gzip XML)
 
 ## 📦 Dépendances
 
-- **`python-telegram-bot`** (≥20.0) — Bot Telegram async
+Versions majeures bornées dans `requirements.txt` ; testé en Python 3.12 (comme la prod).
+
+- **`python-telegram-bot`** (22.x) — Bot Telegram async
 - **`httpx`** — Téléchargement EPG async
-- **`psutil`** (optionnel) — Monitoring mémoire
-- **`python-dotenv`** (optionnel) — Variables `.env`
+- **`psutil`** — Monitoring mémoire
+- **`python-dotenv`** — Variables `.env`
 
 ### Installation complète
 
 ```bash
-pip install python-telegram-bot>=20.0 httpx psutil python-dotenv
+pip install -r requirements.txt
 ```
+
+---
+
+## 🚢 Déploiement
+
+Le workflow `Deploy` tourne sur le runner auto-hébergé du serveur, **après le succès des tests** sur `main` (ou à la main via *Run workflow*) :
+
+1. avance le dépôt du serveur sur le commit testé et installe les dépendances ;
+2. installe `deploy/systemd/myepg-memory.conf` dans `/etc/systemd/system/myepg.service.d/` : plafond mémoire du service (`MemoryHigh=500M`, `MemoryMax=550M`), pour qu'une dérive ne tue que le bot et non toute la machine (885 Mo, sans swap) ;
+3. redémarre le service, puis `deploy/healthcheck.sh` vérifie que le bot s'est connecté à Telegram et qu'il tient 20 s sans redémarrer ;
+4. en cas d'échec, **revient à la version précédente** et le workflow échoue.
+
+Les logs du workflow sont publics : aucune ligne du journal n'y est affichée.
 
 ---
 
