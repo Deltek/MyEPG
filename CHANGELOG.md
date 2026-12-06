@@ -17,6 +17,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 ### Changed
 - Dépendances : versions majeures bornées (`python-telegram-bot>=22,<23`…), `httpx` déclaré explicitement, `requests` retiré (#116)
 - CI en Python 3.12, comme la prod (#116)
+- Déploiement : ne part plus qu'après le succès des tests sur `main` ; vérification que le bot est connecté à Telegram et stable 20 s après le redémarrage, sinon retour automatique à la version précédente (#114)
+- Service plafonné en mémoire (`MemoryHigh=500M`, `MemoryMax=550M`, drop-in systemd versionné dans `deploy/systemd/` et installé par le déploiement) : une dérive ne tue plus que le bot (#115)
 
 ---
 
