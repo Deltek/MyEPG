@@ -289,3 +289,36 @@ class TestNowParis:
     def test_close_to_utc_now(self):
         delta = abs((now_paris() - datetime.now(timezone.utc)).total_seconds())
         assert delta < 5
+
+
+class TestJourFr:
+    """Dates en français sans dépendre de la locale du serveur (absente en prod)."""
+
+    def test_format(self):
+        from datetime import datetime
+        from utils import jour_fr
+        assert jour_fr(datetime(2026, 12, 11)) == "Vendredi 11 décembre"
+        assert jour_fr(datetime(2026, 12, 6)) == "Dimanche 6 décembre"
+        assert jour_fr(datetime(2027, 8, 2)) == "Lundi 2 août"
+        assert jour_fr(datetime(2027, 2, 1)) == "Lundi 1 février"
+
+    def test_ignores_system_locale(self):
+        import locale
+        from datetime import datetime
+        from utils import jour_fr
+        old = locale.setlocale(locale.LC_TIME)
+        try:
+            locale.setlocale(locale.LC_TIME, "C")
+            assert jour_fr(datetime(2026, 12, 11)) == "Vendredi 11 décembre"
+        finally:
+            locale.setlocale(locale.LC_TIME, old)
+
+    def test_day_keyboard_in_french(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from config import TZ_PARIS
+        from keyboards import day_keyboard
+        with patch("keyboards.now_paris", return_value=datetime(2026, 12, 6, 12, tzinfo=TZ_PARIS)):
+            kb = day_keyboard("sport_fr")
+        labels = [b.text for row in kb.inline_keyboard for b in row]
+        assert labels[:3] == ["Aujourd'hui", "Demain", "Mardi 8 décembre"]

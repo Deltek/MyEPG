@@ -7,6 +7,12 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Dates en anglais (« Friday 11 december ») dans les boutons de jour et les en-têtes : la locale `fr_FR` n'est pas installée sur le serveur de prod. Jours et mois sont désormais écrits en français dans le code (« Vendredi 11 décembre »), quelle que soit la configuration du système
+
+### Changed
+- 307 tests au total
+
 ---
 
 ## [1.15.0] - 2026-12-06

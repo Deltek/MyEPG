@@ -68,6 +68,16 @@ def sanitize_md(text: str) -> str:
     """Échappe les caractères spéciaux Telegram MarkdownV2."""
     return _MD2_SPECIAL.sub(r'\\\1', text)
 
+# Noms français écrits en dur : strftime("%A %B") dépend de la locale du
+# serveur, et fr_FR n'est pas installée en prod (dates affichées en anglais).
+_JOURS_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+_MOIS_FR  = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+             "août", "septembre", "octobre", "novembre", "décembre")
+
+def jour_fr(dt: datetime) -> str:
+    """« Vendredi 11 décembre » — indépendant de la locale du système."""
+    return f"{_JOURS_FR[dt.weekday()].capitalize()} {dt.day} {_MOIS_FR[dt.month - 1]}"
+
 def badges(prog: dict) -> str:
     """Badges affichés après un titre : 🆕 inédit, 📡 direct (balise XMLTV <live/>).
 

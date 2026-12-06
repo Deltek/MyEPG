@@ -3,7 +3,6 @@
 # ============================================================
 
 import os
-import locale
 from zoneinfo import ZoneInfo
 
 BOT_TOKEN     = os.getenv("BOT_TOKEN")
@@ -17,11 +16,6 @@ CACHE_TTL        = 3600
 PAGE_SIZE        = 20
 SEARCH_PAGE_SIZE = 8
 TZ_PARIS         = ZoneInfo("Europe/Paris")
-
-try:
-    locale.setlocale(locale.LC_TIME, "fr_FR.UTF-8")
-except locale.Error:
-    pass
 
 EPG_SOURCES = {
     "fr": {
