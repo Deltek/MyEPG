@@ -7,6 +7,11 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Persistance de l'état entre redémarrages (`PicklePersistence`, `data/bot.pickle`, hors git) : utilisateurs connus, compteurs de commandes et données par utilisateur survivent aux déploiements (#57)
+- `/stats` : top 10 des commandes les plus utilisées depuis le début du suivi ; `/nbusers` indique depuis quand les utilisateurs sont comptés (#59)
+- `/broadcast <message>` (admin) : annonce à tous les utilisateurs connus, avec aperçu et confirmation ; envoi en tâche de fond (~20 msg/s), utilisateurs ayant bloqué le bot retirés de la liste (#58)
+
 ---
 
 ## [1.16.0] - 2026-12-06
