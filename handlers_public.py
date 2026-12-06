@@ -210,12 +210,13 @@ async def sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     discipline = normalize_discipline(" ".join(args))
     disc_txt   = f" · {sanitize_md(discipline)}" if discipline else ""
     live_txt   = " · 📡 directs" if only_live else ""
-    # callback_data : "sport_<pays>:<jour>[:<discipline>[:d]]"
+    # callback_data : "sport_<pays>:<jour|w>[:<discipline>[:d]]"
     suffix = (f":{discipline}" if discipline or only_live else "") + (":d" if only_live else "")
     await update.message.reply_text(
         f"⚽ *Sport{disc_txt}{live_txt} – Quel jour ?* \\({EPG_SOURCES[pays]['label']}\\)",
         parse_mode="MarkdownV2",
-        reply_markup=day_keyboard(f"sport_{pays}", suffix)
+        # « 7 prochains jours » seulement avec un filtre : sans, ~200 programmes par jour.
+        reply_markup=day_keyboard(f"sport_{pays}", suffix, week=bool(discipline or only_live))
     )
 
 async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):

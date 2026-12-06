@@ -18,10 +18,13 @@ def country_keyboard(action: str) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton("🌍 Tous les pays", callback_data="search:all")])
     return InlineKeyboardMarkup(rows)
 
-def day_keyboard(action: str, suffix: str = "") -> InlineKeyboardMarkup:
+WEEK = "w"   # « jour » spécial du callback_data : les 7 prochains jours
+
+def day_keyboard(action: str, suffix: str = "", week: bool = False) -> InlineKeyboardMarkup:
     """Crée un clavier jour (aujourd'hui, demain, etc.).
 
     `suffix` est ajouté après le jour dans le callback_data (ex. ":tennis").
+    `week` ajoute un bouton « Les 7 prochains jours » (callback_data f"{action}:w{suffix}").
     """
     now_local = now_paris()
     keyboard  = []
@@ -29,6 +32,8 @@ def day_keyboard(action: str, suffix: str = "") -> InlineKeyboardMarkup:
         jour  = now_local + timedelta(days=i)
         label = "Aujourd'hui" if i == 0 else ("Demain" if i == 1 else jour.strftime("%A %d %B"))
         keyboard.append([InlineKeyboardButton(label.capitalize(), callback_data=f"{action}:{i}{suffix}")])
+    if week:
+        keyboard.append([InlineKeyboardButton("📅 Les 7 prochains jours", callback_data=f"{action}:{WEEK}{suffix}")])
     return InlineKeyboardMarkup(keyboard)
 
 def nouveautes_type_keyboard(day_offset: int) -> InlineKeyboardMarkup:

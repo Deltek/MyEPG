@@ -119,3 +119,64 @@ async def send_type_blocs(results, jour_label, now_utc, header: str,
             await edit_fn(bloc)
         else:
             await send_fn(bloc)
+
+# Au-delà, on tronque : 7 jours sans filtre fin inonderaient la conversation.
+WEEK_MAX_MESSAGES = 6
+
+def _week_lines(days, now_utc) -> list[tuple[str, int]]:
+    """Lignes de la vue semaine → [(texte, nb_programmes)].
+
+    Un même programme diffusé sur plusieurs chaînes (même horaire, même titre)
+    tient en une seule entrée qui liste les chaînes.
+    """
+    lines = []
+    for jour_label, results in days:
+        merged = {}
+        for r in sorted(results, key=lambda x: (x["start"], x["title"])):
+            key = (r["start"], r["stop"], r["title"])
+            if key in merged:
+                if r["channel"] not in merged[key]["channels"]:
+                    merged[key]["channels"].append(r["channel"])
+            else:
+                merged[key] = {**r, "channels": [r["channel"]]}
+        lines.append((f"{_SEP}\n📅 *{sanitize_md(jour_label)}*", 0))
+        for r in merged.values():
+            h_start  = r["start"].astimezone(TZ_PARIS).strftime("%H:%M")
+            h_stop   = r["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
+            en_cours = "🔴 " if r["start"] <= now_utc < r["stop"] else ""
+            ph_tag   = " ⚠️" if r.get("placeholder") else ""
+            chaines  = sanitize_md(", ".join(r["channels"]))
+            lines.append((
+                f"{en_cours}{h_start}–{h_stop}  {sanitize_md(r['title'])}{ph_tag}{badges(r)}  "
+                f"_{r['duree']}_\n   📺 {chaines}",
+                1,
+            ))
+    return lines
+
+async def send_week_blocs(days, now_utc, header: str, edit_fn, send_fn,
+                          max_messages: int = WEEK_MAX_MESSAGES):
+    """Envoie la vue « 7 prochains jours » : jour par jour, chronologique, sans descriptions."""
+    lines    = _week_lines(days, now_utc)
+    total    = sum(n for _, n in lines)
+    messages = []                      # [(texte, nb_programmes)]
+    bloc, count = f"{header} — {total} programme\\(s\\)\n", 0
+    for text, n in lines:
+        if len(bloc) + len(text) > 3900:
+            messages.append((bloc, count))
+            bloc, count = "", 0
+        bloc  += text + "\n"
+        count += n
+    if bloc.strip():
+        messages.append((bloc, count))
+
+    if len(messages) > max_messages:
+        messages = messages[:max_messages]
+        reste    = total - sum(n for _, n in messages)
+        text, n  = messages[-1]
+        messages[-1] = (
+            text + f"\n… et {reste} programme\\(s\\) de plus\\. "
+                   f"Choisis un jour précis ou affine avec une discipline\\.",
+            n,
+        )
+    for i, (text, _) in enumerate(messages):
+        await (edit_fn if i == 0 else send_fn)(text)
