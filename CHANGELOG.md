@@ -7,11 +7,15 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [1.15.0] - 2026-12-06
+
 ### Added
-- `/sport` : bouton **📅 Les 7 prochains jours** quand une discipline ou `direct` est précisé (`/sport gb darts`, `/sport direct`…). Vue chronologique jour par jour, un même programme diffusé sur plusieurs chaînes tient en une ligne ; au-delà de 6 messages, la liste est tronquée avec un conseil pour l'affiner. Pas de bouton sans filtre : ~200 programmes par jour en 🇬🇧
+- `/sport` : bouton **📅 Les 7 prochains jours** quand une discipline ou `direct` est précisé (`/sport gb darts`, `/sport direct`…). Vue chronologique jour par jour, un même programme diffusé sur plusieurs chaînes tient en une ligne ; au-delà de 6 messages, la liste est tronquée avec un conseil pour l'affiner. Pas de bouton sans filtre : ~200 programmes par jour en 🇬🇧 (#104)
 
 ### Changed
-- 304 tests au total
+- 304 tests au total (#104)
 
 ---
 
