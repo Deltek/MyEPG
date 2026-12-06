@@ -3,12 +3,11 @@
 # ============================================================
 
 import os
-import locale
 from zoneinfo import ZoneInfo
 
 BOT_TOKEN     = os.getenv("BOT_TOKEN")
 ADMIN_USER_ID = int(os.getenv("ADMIN_USER_ID", "0"))
-BOT_VERSION   = "1.15.0"
+BOT_VERSION   = "1.15.1"
 
 if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN non défini dans l'environnement !")
@@ -17,11 +16,6 @@ CACHE_TTL        = 3600
 PAGE_SIZE        = 20
 SEARCH_PAGE_SIZE = 8
 TZ_PARIS         = ZoneInfo("Europe/Paris")
-
-try:
-    locale.setlocale(locale.LC_TIME, "fr_FR.UTF-8")
-except locale.Error:
-    pass
 
 EPG_SOURCES = {
     "fr": {

@@ -5,7 +5,7 @@
 from datetime import datetime, timedelta
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from config import EPG_SOURCES, TZ_PARIS
-from utils import now_paris
+from utils import now_paris, jour_fr
 
 def country_keyboard(action: str) -> InlineKeyboardMarkup:
     """Crée un clavier pays (France/UK)."""
@@ -30,7 +30,7 @@ def day_keyboard(action: str, suffix: str = "", week: bool = False) -> InlineKey
     keyboard  = []
     for i in range(7):
         jour  = now_local + timedelta(days=i)
-        label = "Aujourd'hui" if i == 0 else ("Demain" if i == 1 else jour.strftime("%A %d %B"))
+        label = "Aujourd'hui" if i == 0 else ("Demain" if i == 1 else jour_fr(jour))
         keyboard.append([InlineKeyboardButton(label.capitalize(), callback_data=f"{action}:{i}{suffix}")])
     if week:
         keyboard.append([InlineKeyboardButton("📅 Les 7 prochains jours", callback_data=f"{action}:{WEEK}{suffix}")])

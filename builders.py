@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY
 from utils import (
+    jour_fr,
     parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories,
     duree_str, is_sport_filler, is_epg_placeholder, is_nouveautes_filler, clean_name, now_paris,
     _normalize, _strip_accents,
@@ -91,7 +92,7 @@ def _time_window(day_offset: int, hour_start: int = 19, hour_end: int = 0):
     end_dt   = base.replace(hour=hour_end,   minute=0, second=0, microsecond=0) + timedelta(
         days=(1 if hour_end <= hour_start else 0)
     )
-    jour_label = base.strftime("%A %d %B").capitalize()
+    jour_label = jour_fr(base)
     return start_dt.astimezone(timezone.utc), end_dt.astimezone(timezone.utc), jour_label
 
 def build_soir_results(root, day_offset: int, country: str = "fr"):
@@ -316,7 +317,7 @@ def build_prime_results(root, day_offset: int, ch_set: set = None, country: str 
     channels   = _get_channels(root, country)
     now_utc    = datetime.now(tz=timezone.utc)
     base       = now_paris() + timedelta(days=day_offset)
-    jour_label = base.strftime("%A %d %B").capitalize()
+    jour_label = jour_fr(base)
     start_utc  = base.replace(hour=20, minute=0,  second=0, microsecond=0).astimezone(timezone.utc)
     end_utc    = base.replace(hour=22, minute=30, second=0, microsecond=0).astimezone(timezone.utc)
     search_set = ch_set if ch_set is not None else set(CH_TNT_FR)
