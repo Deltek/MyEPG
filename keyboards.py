@@ -49,17 +49,17 @@ def chaines_rapides_keyboard(country: str) -> InlineKeyboardMarkup:
         chaines = [
             ("TF1", "TF1.fr"), ("France 2", "France2.fr"), ("France 3", "France3.fr"),
             ("France 5", "France5.fr"), ("M6", "M6.fr"), ("Arte", "Arte.fr"),
-            ("C8", "C8.fr"), ("W9", "W9.fr"), ("beIN 1", "beINSPORTS1.fr"),
+            ("T18", "T18.fr"), ("W9", "W9.fr"), ("beIN 1", "beINSPORTS1.fr"),
             ("Eurosport", "EUROSPORT1.fr"), ("RMC Sport", "RMCSport1.fr"),
-            ("L'Équipe", "L'Equipe.fr"),
+            ("C+ Sport 360", "CANAL+SPORT360.fr"),
         ]
     else:
         chaines = [
-            ("BBC One", "BBC1.uk"), ("BBC Two", "BBC2.uk"), ("ITV", "ITV.uk"),
+            ("BBC One", "BBCOne.uk"), ("BBC Two", "BBCTwo.uk"), ("ITV", "ITV1London.uk"),
             ("Channel 4", "Channel4.uk"), ("Channel 5", "Channel5.uk"), ("E4", "E4.uk"),
-            ("Film4", "Film4.uk"), ("Dave", "Dave.uk"),
+            ("Film4", "Film4.uk"), ("Dave", "UandDave.uk"),
             ("Sky Sports", "SkySportsMainEvent.uk"), ("Sky F1", "SkySportsF1.uk"),
-            ("TNT Sports", "TNTSports1.uk"), ("Eurosport", "Eurosport1.uk"),
+            ("TNT Sports", "TNTSports1.uk"), ("Sky Action", "SkySportsAction.uk"),
         ]
     rows = []
     for i in range(0, len(chaines), 3):

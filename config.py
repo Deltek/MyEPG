@@ -26,7 +26,7 @@ EPG_SOURCES = {
         "label": "🇫🇷 France",
         "vedettes": [
             "TF1.fr", "France2.fr", "France3.fr", "M6.fr",
-            "Arte.fr", "C8.fr", "W9.fr", "TMC.fr",
+            "Arte.fr", "T18.fr", "W9.fr", "TMC.fr",
             "NRJ12.fr", "BFMTV.fr", "CNews.fr",
         ],
     },
@@ -34,32 +34,31 @@ EPG_SOURCES = {
         "url":   "https://iptv-epg.org/files/epg-gb.xml.gz",
         "label": "🇬🇧 United Kingdom",
         "vedettes": [
-            "BBC1.uk", "BBC2.uk", "ITV.uk", "Channel4.uk",
-            "Channel5.uk", "BBCNews.uk", "Sky1.uk", "SkyNews.uk",
-            "Dave.uk", "E4.uk", "Film4.uk",
+            "BBCOne.uk", "BBCTwo.uk", "ITV1London.uk", "Channel4.uk",
+            "Channel5.uk", "BBCNewsChannel.uk", "SkyOne.uk", "SkyNews.uk",
+            "UandDave.uk", "E4.uk", "Film4.uk",
         ],
     },
 }
 
 CH_TNT_FR = [
     "TF1.fr", "France2.fr", "France3.fr", "France5.fr", "M6.fr",
-    "Arte.fr", "C8.fr", "W9.fr", "TMC.fr", "TFX.fr", "NRJ12.fr",
+    "Arte.fr", "T18.fr", "W9.fr", "TMC.fr", "TFX.fr", "NRJ12.fr",
     "LCP.fr", "France4.fr", "BFMTV.fr", "CNews.fr", "CStar.fr",
-    "Gulli.fr", "TF1Series-Films.fr", "L'Equipe.fr", "6ter.fr",
+    "Gulli.fr", "TF1Series-Films.fr", "6ter.fr",
     "RMCSTORY.fr", "RMCDecouverte.fr", "Cherie25.fr", "LCI.fr",
-    "franceinfo.fr", "ParisPremiere.fr", "RTL9.fr",
+    "franceinfo:.fr", "ParisPremiere.fr", "RTL9.fr",
 ]
 
 CH_FTA_GB = [
-    "BBC1.uk", "BBC2.uk", "ITV.uk", "Channel4.uk", "Channel5.uk",
-    "BBC3.uk", "BBC4.uk", "ITV2.uk", "ITV3.uk", "ITV4.uk",
-    "E4.uk", "Film4.uk", "More4.uk", "Dave.uk", "5Star.uk",
+    "BBCOne.uk", "BBCTwo.uk", "ITV1London.uk", "Channel4.uk", "Channel5.uk",
+    "BBCThree.uk", "BBCFour.uk", "ITV2.uk", "ITV3.uk", "ITV4.uk",
+    "E4.uk", "Film4.uk", "More4.uk", "UandDave.uk", "5STAR.uk",
     "5USA.uk", "Quest.uk",
 ]
 
 CH_SPORT_FR = [
-    "L'Equipe.fr",
-    "CANAL+SPORT360.fr", "C+SPORT.fr", "CANAL+FORMULA1.fr", "CANAL+TOP14.fr", "CANAL+MOTOGP.fr",
+    "CANAL+SPORT360.fr", "C+SPORT.fr", "CANAL+TOP14.fr", "CANAL+MOTOGP.fr",
     "CANAL+LIVE1.fr", "CANAL+LIVE2.fr", "CANAL+LIVE3.fr", "CANAL+LIVE4.fr", "CANAL+LIVE5.fr",
     "CANAL+LIVE6.fr", "CANAL+LIVE7.fr", "CANAL+LIVE8.fr", "CANAL+LIVE9.fr", "CANAL+LIVE10.fr",
     "CANAL+LIVE11.fr", "CANAL+LIVE12.fr", "CANAL+LIVE13.fr", "CANAL+LIVE14.fr",
@@ -82,11 +81,10 @@ CH_SPORT_FR = [
 
 CH_SPORT_GB = [
     "SkySportsMainEvent.uk", "SkySportsPremierLeague.uk",
-    "SkySportsFootball.uk", "SkySportsArena.uk", "SkySportsCricket.uk",
+    "SkySportsFootball.uk", "SkySportsAction.uk", "SkySportsCricket.uk",
     "SkySportsGolf.uk", "SkySportsF1.uk", "SkySportsTennis.uk",
-    "SkySportsBoxing.uk",
+    "SkySportsMix.uk",
     "TNTSports1.uk", "TNTSports2.uk", "TNTSports3.uk", "TNTSports4.uk",
-    "Eurosport1.uk", "Eurosport2.uk",
 ]
 
 CH_TNT_BY_COUNTRY   = {"fr": CH_TNT_FR,   "gb": CH_FTA_GB}
@@ -136,18 +134,17 @@ CH_ALIASES = {
     "tf1": "TF1.fr", "france 2": "France2.fr", "france2": "France2.fr",
     "f2": "France2.fr", "france 3": "France3.fr", "france3": "France3.fr",
     "f3": "France3.fr", "france 5": "France5.fr", "france5": "France5.fr",
-    "f5": "France5.fr", "m6": "M6.fr", "arte": "Arte.fr", "c8": "C8.fr",
+    "f5": "France5.fr", "m6": "M6.fr", "arte": "Arte.fr", "t18": "T18.fr",
     "w9": "W9.fr", "tmc": "TMC.fr", "tfx": "TFX.fr",
     "nrj12": "NRJ12.fr", "nrj 12": "NRJ12.fr", "lcp": "LCP.fr",
     "france 4": "France4.fr", "france4": "France4.fr", "f4": "France4.fr",
     "bfm": "BFMTV.fr", "bfmtv": "BFMTV.fr", "cnews": "CNews.fr",
     "cstar": "CStar.fr", "gulli": "Gulli.fr",
     "tf1sf": "TF1Series-Films.fr", "tf1 séries": "TF1Series-Films.fr",
-    "l'equipe": "L'Equipe.fr", "lequipe": "L'Equipe.fr",
     "6ter": "6ter.fr", "rmc story": "RMCSTORY.fr", "rmcstory": "RMCSTORY.fr",
     "rmc découverte": "RMCDecouverte.fr", "rmcd": "RMCDecouverte.fr",
     "chérie 25": "Cherie25.fr", "cherie25": "Cherie25.fr", "lci": "LCI.fr",
-    "france info": "franceinfo.fr", "franceinfo": "franceinfo.fr",
+    "france info": "franceinfo:.fr", "franceinfo": "franceinfo:.fr",
     "paris première": "ParisPremiere.fr", "paris1ere": "ParisPremiere.fr",
     "rtl9": "RTL9.fr", "eurosport": "EUROSPORT1.fr",
     "eurosport 1": "EUROSPORT1.fr", "eurosport1": "EUROSPORT1.fr",
@@ -159,11 +156,14 @@ CH_ALIASES = {
     "rmc sport 2": "RMCSport2.fr", "kombat": "KombatSport.fr",
     "equidia": "Equidia.fr", "ol tv": "OLTV.fr", "oltv": "OLTV.fr",
     "golfe tv": "GolfeTV.fr", "golfe": "GolfeTV.fr",
-    "bbc1": "BBC1.uk", "bbc 1": "BBC1.uk", "bbc2": "BBC2.uk", "bbc 2": "BBC2.uk",
-    "itv": "ITV.uk", "channel 4": "Channel4.uk", "channel4": "Channel4.uk",
+    "bbc1": "BBCOne.uk", "bbc 1": "BBCOne.uk", "bbc2": "BBCTwo.uk", "bbc 2": "BBCTwo.uk",
+    "itv": "ITV1London.uk", "channel 4": "Channel4.uk", "channel4": "Channel4.uk",
     "channel 5": "Channel5.uk", "channel5": "Channel5.uk",
-    "e4": "E4.uk", "film4": "Film4.uk", "dave": "Dave.uk",
+    "e4": "E4.uk", "film4": "Film4.uk", "dave": "UandDave.uk",
     "sky sports": "SkySportsMainEvent.uk", "sky f1": "SkySportsF1.uk",
     "tnt sports": "TNTSports1.uk", "tnt sports 1": "TNTSports1.uk",
     "tnt sports 2": "TNTSports2.uk",
+    "bbc one": "BBCOne.uk", "bbc two": "BBCTwo.uk", "bbc3": "BBCThree.uk", "bbc4": "BBCFour.uk",
+    "itv1": "ITV1London.uk", "bbc news": "BBCNewsChannel.uk", "sky one": "SkyOne.uk",
+    "5star": "5STAR.uk", "u&dave": "UandDave.uk",
 }
