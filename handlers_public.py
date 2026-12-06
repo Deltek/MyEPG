@@ -13,14 +13,14 @@ from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, EPG_SOUR
 from utils import (
     now_paris, get_ch_id_by_name, sanitize_md, clean_name,
     get_channels, duree_str,
-    is_film, is_serie, is_sport
+    is_film, is_serie, is_sport, badges,
 )
 from epg_loader import load_epg, get_epg_channels
 from epg_query import get_programmes_for_channel
 from builders import (
     build_soir_results, build_type_results, build_sport_results,
     build_maintenant_sport, build_prime_results, build_nuit_results, iter_progs,
-    normalize_discipline, live_filter_kind,
+    normalize_discipline, live_filter_kind, split_live_keyword,
 )
 from analytics import compute_doublons, compute_trending
 from senders import send_soir_blocs, send_type_blocs, _SEP
@@ -39,13 +39,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🌃 *Soirée*\n"
         "/soir  /prime `[pays]`  /demain  /nuit  /soir5\n\n"
         "🎬 *Par genre*\n"
-        "/film  /series  /sport `[pays] [discipline]`  /sporttnt  /nouveautes\n\n"
+        "/film  /series  /sport `[pays] [discipline] [direct]`  /sporttnt  /nouveautes\n\n"
         "🔍 *Recherche*\n"
         "/recherche `<mot>`  /chaine `<nom>`  /prochain `<nom>`  /chaines\n\n"
         "📈 *Tendances*\n"
         "/trending  /doublons\n\n"
         "🌍 Pays : `fr` 🇫🇷  \\|  `gb` 🇬🇧\n"
-        "Ex: `/sport gb`  `/sport tennis`  `/live rugby`  `/prime fr`  `/maintenant arte`",
+        "Ex: `/sport tennis`  `/sport gb darts direct`  `/live rugby`  `/prime fr`  `/maintenant arte`\n"
+        "📡 Direct \\= diffusé en direct selon l'EPG",
         parse_mode="MarkdownV2"
     )
 
@@ -65,7 +66,7 @@ async def _send_maintenant_chaine(reply_fn, country: str, cid: str):
         if not current:
             await reply_fn(f"❌ Aucun programme en cours sur *{sanitize_md(nom)}*\\.", parse_mode="MarkdownV2")
             return
-        new_tag = " 🆕" if current.get("new") else ""
+        new_tag = badges(current)
         texte   = (
             f"📺 *{sanitize_md(nom)}*\n"
             f"🔴 ▶️ {sanitize_md(current['title'])}{new_tag}\n"
@@ -77,7 +78,7 @@ async def _send_maintenant_chaine(reply_fn, country: str, cid: str):
             texte += f"📝 {sanitize_md(current['desc'])}\n"
         if nxt:
             h       = nxt["start"].astimezone(TZ_PARIS).strftime("%H:%M")
-            nxt_tag = " 🆕" if nxt.get("new") else ""
+            nxt_tag = badges(nxt)
             texte  += f"\n⏭ À {h} : _{sanitize_md(nxt['title'])}{nxt_tag}_"
         await reply_fn(texte, parse_mode="MarkdownV2")
     except Exception as e:
@@ -101,7 +102,7 @@ async def _maintenant_sport(update: Update):
             h_stop  = r["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
             ph_tag  = " ⚠️" if r.get("placeholder") else ""
             texte  += f"📺 *{sanitize_md(r['channel'])}*\n"
-            texte  += f"🔴 {h_start}–{h_stop}  {sanitize_md(r['title'])}{ph_tag}  _\\(reste {r['duree_reste']}\\)_\n"
+            texte  += f"🔴 {h_start}–{h_stop}  {sanitize_md(r['title'])}{ph_tag}{badges(r)}  _\\(reste {r['duree_reste']}\\)_\n"
             if r.get("desc") and not r.get("placeholder"):
                 texte += f"   📝 {sanitize_md(r['desc'])}\n"
             texte += "\n"
@@ -200,17 +201,21 @@ async def series(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def sport(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """/sport [pays] [discipline] — ex. /sport, /sport gb, /sport tennis, /sport gb rugby."""
+    """/sport [pays] [discipline] [direct] — ex. /sport tennis, /sport gb darts direct."""
     args = list(context.args or [])
     pays = "fr"
     if args and args[0].lower() in EPG_SOURCES:
         pays = args.pop(0).lower()
+    args, only_live = split_live_keyword(args)
     discipline = normalize_discipline(" ".join(args))
     disc_txt   = f" · {sanitize_md(discipline)}" if discipline else ""
+    live_txt   = " · 📡 directs" if only_live else ""
+    # callback_data : "sport_<pays>:<jour>[:<discipline>[:d]]"
+    suffix = (f":{discipline}" if discipline or only_live else "") + (":d" if only_live else "")
     await update.message.reply_text(
-        f"⚽ *Sport{disc_txt} – Quel jour ?* \\({EPG_SOURCES[pays]['label']}\\)",
+        f"⚽ *Sport{disc_txt}{live_txt} – Quel jour ?* \\({EPG_SOURCES[pays]['label']}\\)",
         parse_mode="MarkdownV2",
-        reply_markup=day_keyboard(f"sport_{pays}", f":{discipline}" if discipline else "")
+        reply_markup=day_keyboard(f"sport_{pays}", suffix)
     )
 
 async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -234,7 +239,7 @@ async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
             h_stop  = r["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
             ph_tag  = " ⚠️" if r.get("placeholder") else ""
             texte  += f"📺 *{sanitize_md(r['channel'])}*\n"
-            texte  += f"🔴 {h_start}–{h_stop}  {sanitize_md(r['title'])}{ph_tag}  _\\(reste {r['duree_reste']}\\)_\n"
+            texte  += f"🔴 {h_start}–{h_stop}  {sanitize_md(r['title'])}{ph_tag}{badges(r)}  _\\(reste {r['duree_reste']}\\)_\n"
             if r.get("desc") and not r.get("placeholder"):
                 texte += f"   📝 {sanitize_md(r['desc'])}\n"
             texte += "\n"
@@ -265,7 +270,7 @@ async def resume(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 continue
             nom     = clean_name(channels.get(cid, cid))
             h_stop  = current["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
-            new_tag = " 🆕" if current.get("new") else ""
+            new_tag = badges(current)
             texte  += f"📺 *{sanitize_md(nom)}* — {sanitize_md(current['title'])}{new_tag} _\\(–{h_stop}\\)_\n"
         if len(texte) > 4096:
             texte = texte[:4000].rsplit("\n", 1)[0] + "\n…"
@@ -292,7 +297,7 @@ async def soir5(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 primes = [r for r in day_results if r["start"].astimezone(TZ_PARIS).hour >= 20]
                 r      = primes[0] if primes else day_results[0]
                 h      = r["start"].astimezone(TZ_PARIS).strftime("%H:%M")
-                new_tag = " 🆕" if r.get("new") else ""
+                new_tag = badges(r)
                 texte += f"📺 *{sanitize_md(nom)}* {h}  {sanitize_md(r['title'])}{new_tag}\n"
             texte += "\n"
         if len(texte) > 4096:
@@ -386,7 +391,7 @@ async def chaine(update: Update, context: ContextTypes.DEFAULT_TYPE):
             h_start  = p["start"].astimezone(TZ_PARIS).strftime("%H:%M")
             h_stop   = p["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
             en_cours = "🔴 " if p["start"] <= now < p["stop"] else ""
-            new_tag  = " 🆕" if p.get("new") else ""
+            new_tag  = badges(p)
             texte   += f"{en_cours}{h_start}–{h_stop}  {sanitize_md(p['title'])}{new_tag}\n"
             if p.get("desc"):
                 texte += f"   📝 {sanitize_md(p['desc'])}\n"
@@ -436,7 +441,7 @@ async def prochain(update: Update, context: ContextTypes.DEFAULT_TYPE):
         def _ligne(p):
             h_start = p["start"].astimezone(TZ_PARIS).strftime("%H:%M")
             h_stop  = p["stop"].astimezone(TZ_PARIS).strftime("%H:%M")
-            new_tag = " 🆕" if p.get("new") else ""
+            new_tag = badges(p)
             return f"{h_start}–{h_stop}  {sanitize_md(p['title'])}{new_tag}"
 
         texte = f"📺 *{sanitize_md(nom)}*\n"
