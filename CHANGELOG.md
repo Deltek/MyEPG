@@ -7,13 +7,17 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+---
+
+## [1.14.0] - 2026-12-06
+
 ### Added
-- Badge **📡 Direct** sur les programmes diffusés en direct (balise XMLTV `<live/>`), partout où s'affiche le badge 🆕 : sport, `/live`, `/maintenant`, recherches… Bien renseigné dans l'EPG britannique (~60 directs sport par jour), rare dans l'EPG français
-- Filtre `direct` (ou `live`) : `/sport gb darts direct`, `/sport direct`, `/live direct` n'affichent que les directs ; message dédié si l'EPG n'en signale aucun
+- Badge **📡 Direct** sur les programmes diffusés en direct (balise XMLTV `<live/>`), partout où s'affiche le badge 🆕 : sport, `/live`, `/maintenant`, recherches… Bien renseigné dans l'EPG britannique (~60 directs sport par jour), rare dans l'EPG français (#102)
+- Filtre `direct` (ou `live`) : `/sport gb darts direct`, `/sport direct`, `/live direct` n'affichent que les directs ; message dédié si l'EPG n'en signale aucun (#102)
 
 ### Changed
-- Arbre EPG allégé : le marqueur `<live/>` est désormais conservé
-- 293 tests au total
+- Arbre EPG allégé : le marqueur `<live/>` est désormais conservé (#102)
+- 293 tests au total (#102)
 
 ---
 
