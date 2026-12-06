@@ -6,7 +6,7 @@ import logging
 from telegram import Update
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler,
-    TypeHandler, PicklePersistence
+    TypeHandler, PicklePersistence, InlineQueryHandler
 )
 
 from config import BOT_TOKEN, DATA_DIR
@@ -32,8 +32,10 @@ from callbacks import (
 )
 from state import add_user, track_command
 from error_handler import error_handler
+from rate_limit import rate_limit
 from broadcast import broadcast, callback_broadcast
 from favoris import favoris
+from partage import calendrier, callback_ics, inline_query
 from navigation import semaine, callback_semaine, categorie, callback_categorie
 import alertes
 
@@ -71,6 +73,8 @@ def main():
 
     # ── Tracking utilisateurs (group=-1 = avant tout) ──
     app.add_handler(TypeHandler(Update, _track_user), group=-1)
+    # ── Anti-flood (group=-2 : avant même le comptage) ──
+    app.add_handler(TypeHandler(Update, rate_limit), group=-2)
 
     # ── Commandes publiques ────────────────
     app.add_handler(CommandHandler("start",      start))
@@ -96,6 +100,8 @@ def main():
     app.add_handler(CommandHandler("recherche",  recherche))
     app.add_handler(CommandHandler("id",         get_id))
     app.add_handler(CommandHandler("favoris",    favoris))
+    app.add_handler(CommandHandler("calendrier", calendrier))
+    app.add_handler(InlineQueryHandler(inline_query))
     app.add_handler(CommandHandler("semaine",    semaine))
     app.add_handler(CommandHandler("categorie",  categorie))
     app.add_handler(CommandHandler("alerte",     alertes.alerte))
@@ -139,6 +145,7 @@ def main():
     app.add_handler(CallbackQueryHandler(callback_admin_logs,         pattern=r"^admin_logs:"))
     app.add_handler(CallbackQueryHandler(callback_broadcast,          pattern=r"^broadcast:"))
     app.add_handler(CallbackQueryHandler(callback_semaine,            pattern=r"^semaine:"))
+    app.add_handler(CallbackQueryHandler(callback_ics,                pattern=r"^ics:\d+$"))
     app.add_handler(CallbackQueryHandler(callback_categorie,          pattern=r"^cat_"))
 
     alertes.schedule(app)

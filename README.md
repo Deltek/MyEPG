@@ -31,6 +31,8 @@ Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **�
 - **`/recherche <mot>`** — Recherche full-text (8 résultats par page)
 - **`/semaine <chaîne>`** — Programme complet d'une chaîne (06h → 06h) pour le jour choisi parmi les 7 prochains
 - **`/categorie [pays] [type]`** — Programmes d'une catégorie EPG sur la journée (`documentaire`, `jeunesse`, `/categorie gb comedy`) ; sans argument, liste les catégories du jour
+- **`/calendrier [pays] <titre>`** — Prochaines diffusions d'un programme, puis fichier `.ics` à ouvrir dans ton agenda (rappel 15 min avant)
+- **Mode inline** — Tape `@<bot> <titre>` (ou `@<bot> gb darts`) dans n'importe quelle conversation pour partager un programme. À activer une fois dans @BotFather : `/setinline`
 - **`/favoris`** — Tes chaînes favorites (`/favoris ajouter tf1`, `supprimer`, `liste`) : en ce moment et à suivre sur chacune, jusqu'à 8 chaînes
 - **`/alerte <mot>`** — Message privé quand un programme contenant ce mot commence dans l'heure (chaînes TNT et sport, vérification toutes les 15 min) ; `/alertes` pour la liste, `/alerte supprimer <mot>`
 
@@ -231,6 +233,8 @@ Le workflow `Deploy` tourne sur le runner auto-hébergé du serveur, **après le
 4. en cas d'échec, **revient à la version précédente** et le workflow échoue.
 
 Les logs du workflow sont publics : aucune ligne du journal n'y est affichée.
+
+Anti-flood : au-delà de 10 commandes ou clics en 30 s, un utilisateur est mis en pause quelques secondes (l'admin n'est pas limité).
 
 L'état du bot (utilisateurs connus, compteurs de commandes, données par utilisateur) est sauvegardé dans `data/bot.pickle` (hors git, variable `DATA_DIR` pour le déplacer) : il survit aux redémarrages et aux déploiements.
 
