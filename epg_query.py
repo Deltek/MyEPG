@@ -4,7 +4,7 @@
 
 from datetime import datetime, timedelta, timezone
 from config import TZ_PARIS
-from utils import parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories, duree_str
+from utils import parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories, duree_str, episode_label
 
 def get_programmes_for_channel(root, channel_id: str, limit: int = 8, country: str = "fr") -> list:
     """Extrait les prochains programmes d'une chaîne."""
@@ -31,7 +31,7 @@ def get_programmes_for_channel(root, channel_id: str, limit: int = 8, country: s
             results.append({
                 "start": start, "stop": stop, "title": title,
                 "desc": clean_desc(desc, title), "cat": get_categories(prog),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
             })
         if len(results) >= limit:
             break

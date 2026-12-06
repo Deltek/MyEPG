@@ -51,7 +51,7 @@ class TestFavoris:
              patch.object(favoris, "channel_label", return_value="TF1"), \
              patch("favoris.datetime") as dt:
             dt.now.return_value = NOW
-            txt = asyncio.run(favoris.build_favoris_text(["TF1.fr", "BBC1.uk"]))
+            txt = asyncio.run(favoris.build_favoris_text(["TF1.fr", "BBCOne.uk"]))
         assert txt.count("📺 *TF1*") == 2 and "🔴 " in txt and "📡 Direct" in txt and "🆕" in txt
 
 

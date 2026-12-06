@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 from config import TZ_PARIS, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY
 from utils import (
-    jour_fr,
+    jour_fr, episode_label,
     parse_xmltv_time, get_channels, clean_title, clean_desc, get_categories,
     duree_str, is_sport_filler, is_epg_placeholder, is_nouveautes_filler, clean_name, now_paris,
     _normalize, _strip_accents,
@@ -43,10 +43,15 @@ def match_discipline(prog, title: str, desc: str, discipline: str) -> bool:
 
 # Groupes de chaînes pour /live <filtre>
 _LIVE_CHANNEL_GROUPS = {
+    # 🇫🇷
     "canal":     lambda cid: cid.startswith("CANAL+") or cid == "C+SPORT.fr",
     "bein":      lambda cid: cid.lower().startswith("bein"),
     "rmc":       lambda cid: cid.lower().startswith("rmcsport"),
+    # 🇫🇷 et 🇬🇧
     "eurosport": lambda cid: "eurosport" in cid.lower(),
+    # 🇬🇧
+    "sky":       lambda cid: cid.lower().startswith("skysports"),
+    "tnt":       lambda cid: cid.lower().startswith("tntsports"),
 }
 
 # Mots-clés qui demandent « seulement les directs » (balise XMLTV <live/>).
@@ -120,16 +125,20 @@ def build_soir_results(root, day_offset: int, country: str = "fr"):
             results.append({
                 "start": start, "stop": stop, "title": title,
                 "desc": clean_desc(desc, title), "channel": channels.get(cid, cid),
-                "ch_id": cid, "new": prog.find("new") is not None, "live": prog.find("live") is not None,
+                "ch_id": cid, "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
             })
 
     return results, channels, jour_label, now_utc
 
-def build_type_results(root, day_offset: int, filter_fn, min_duration: int = 0, ch_set: set = None, country: str = "fr"):
-    """Construit les résultats avec filtre personnalisé (films, séries, etc.)."""
+def build_type_results(root, day_offset: int, filter_fn, min_duration: int = 0, ch_set: set = None,
+                       country: str = "fr", hour_start: int = 19, hour_end: int = 0):
+    """Construit les résultats avec filtre personnalisé (films, séries, etc.).
+
+    Fenêtre : hour_start → hour_end (heure de Paris), le lendemain si hour_end ≤ hour_start.
+    """
     channels                       = _get_channels(root, country)
     now_utc                        = datetime.now(tz=timezone.utc)
-    start_utc, end_utc, jour_label = _time_window(day_offset, 19, 0)
+    start_utc, end_utc, jour_label = _time_window(day_offset, hour_start, hour_end)
     search_set                     = ch_set if ch_set is not None else set(CH_TNT_FR)
     results                        = []
 
@@ -158,7 +167,7 @@ def build_type_results(root, day_offset: int, filter_fn, min_duration: int = 0, 
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid,
                 "cats": get_categories(prog), "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
             })
 
     return results, jour_label, now_utc
@@ -208,7 +217,7 @@ def build_sport_results(root, day_offset: int, ch_list: list = None, country: st
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid,
                 "cats": get_categories(prog), "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
                 "placeholder": is_epg_placeholder(title, desc),
             })
 
@@ -233,16 +242,19 @@ def build_sport_week(root, ch_list: list = None, country: str = "fr",
             days.append((jour_label, results))
     return days, now_utc
 
-def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> list:
+def build_maintenant_sport(root, filtre: str = None, country: str = "fr",
+                           only_live: bool = False) -> list:
     """Construit les résultats sport/live en cours, optionnellement filtrés.
 
-    `filtre` : un groupe de chaînes (canal, bein, rmc, eurosport) ou, sinon,
-    une discipline (tennis, rugby, f1…).
+    `filtre` : un groupe de chaînes (canal, bein, rmc, eurosport, sky, tnt),
+    « direct », ou sinon une discipline (tennis, rugby, f1…).
+    `only_live` : directs seulement, combinable avec un filtre (#109).
     """
     now_utc    = datetime.now(tz=timezone.utc)
     channels   = _get_channels(root, country)
-    ch_order   = {ch: i for i, ch in enumerate(CH_SPORT_FR)}
-    sport_set  = set(CH_SPORT_FR)
+    ch_list    = CH_SPORT_BY_COUNTRY.get(country, CH_SPORT_FR)
+    ch_order   = {ch: i for i, ch in enumerate(ch_list)}
+    sport_set  = set(ch_list)
     discipline = None
     kind       = live_filter_kind(filtre)
     if kind == "channels":
@@ -250,7 +262,7 @@ def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> lis
         sport_set = {cid for cid in sport_set if keep(cid)}
     elif kind == "discipline":
         discipline = normalize_discipline(filtre)
-    only_live  = kind == "live"
+    only_live  = only_live or kind == "live"
     results    = []
     for prog in iter_progs(root, sport_set, country):
         cid = prog.get("channel", "")
@@ -275,7 +287,7 @@ def build_maintenant_sport(root, filtre: str = None, country: str = "fr") -> lis
             "channel": clean_name(channels.get(cid, cid)), "ch_id": cid,
             "duree_reste": duree_str(now_utc, stop),
             "placeholder": is_epg_placeholder(title, desc),
-            "live": prog.find("live") is not None,
+            "live": prog.find("live") is not None, "episode": episode_label(prog),
         })
     results.sort(key=lambda x: ch_order.get(x["ch_id"], 99))
     return results
@@ -308,7 +320,7 @@ def build_nouveautes_tnt(root, day_offset: int, country: str = "fr"):
             "channel": clean_name(channels.get(cid, cid)),
             "ch_id": cid, "cats": get_categories(prog),
             "duree": duree_str(start, stop), "new": True, "placeholder": False,
-                "live": prog.find("live") is not None,
+                "live": prog.find("live") is not None, "episode": episode_label(prog),
         })
     return results, jour_label, now_utc
 
@@ -342,7 +354,7 @@ def build_prime_results(root, day_offset: int, ch_set: set = None, country: str 
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid, "cats": get_categories(prog),
                 "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
             })
     return results, jour_label, now_utc
 
@@ -375,6 +387,6 @@ def build_nuit_results(root, day_offset: int, ch_list: list = None, country: str
                 "channel": clean_name(channels.get(cid, cid)),
                 "ch_id": cid, "cats": get_categories(prog),
                 "duree": duree_str(start, stop),
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
+                "new": prog.find("new") is not None, "live": prog.find("live") is not None, "episode": episode_label(prog),
             })
     return results, jour_label, now_utc

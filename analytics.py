@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 
 from config import TZ_PARIS
 from utils import (
+    episode_label,
     parse_xmltv_time, clean_title, clean_desc, clean_name,
     _normalize, _strip_accents,
 )
@@ -76,6 +77,8 @@ def search_programmes(progs, channels: dict, mot: str):
             "start": start, "stop": stop, "title": title,
             "desc": clean_desc(desc, title),
             "channel": clean_name(channels.get(cid, cid)), "ch_id": cid,
+            "new": prog.find("new") is not None, "live": prog.find("live") is not None,
+            "episode": episode_label(prog),
         })
     results.sort(key=lambda x: x["start"])
     return results

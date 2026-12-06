@@ -34,6 +34,7 @@ from state import add_user, track_command
 from error_handler import error_handler
 from broadcast import broadcast, callback_broadcast
 from favoris import favoris
+from navigation import semaine, callback_semaine, categorie, callback_categorie
 import alertes
 
 logger = get_logger()
@@ -95,6 +96,8 @@ def main():
     app.add_handler(CommandHandler("recherche",  recherche))
     app.add_handler(CommandHandler("id",         get_id))
     app.add_handler(CommandHandler("favoris",    favoris))
+    app.add_handler(CommandHandler("semaine",    semaine))
+    app.add_handler(CommandHandler("categorie",  categorie))
     app.add_handler(CommandHandler("alerte",     alertes.alerte))
     app.add_handler(CommandHandler("alertes",    alertes.lister_alertes))
 
@@ -135,6 +138,8 @@ def main():
     app.add_handler(CallbackQueryHandler(callback_search_page,        pattern=r"^search_page:"))
     app.add_handler(CallbackQueryHandler(callback_admin_logs,         pattern=r"^admin_logs:"))
     app.add_handler(CallbackQueryHandler(callback_broadcast,          pattern=r"^broadcast:"))
+    app.add_handler(CallbackQueryHandler(callback_semaine,            pattern=r"^semaine:"))
+    app.add_handler(CallbackQueryHandler(callback_categorie,          pattern=r"^cat_"))
 
     alertes.schedule(app)
 

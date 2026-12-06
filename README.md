@@ -16,7 +16,7 @@ Un bot Telegram intelligent pour consulter les programmes TV en temps réel. Acc
 - **`/series [pays]`** — Séries de la soirée (FR/GB)
 - **`/sport [pays] [discipline] [direct]`** — Sports du jour (FR/GB), filtrable par discipline (`/sport tennis`, `/sport gb rugby`, `/sport f1`) et limitable aux directs (`/sport gb darts direct`). Avec un filtre, le bouton **📅 Les 7 prochains jours** affiche toute la semaine, jour par jour
 - **`/sporttnt`** — Sport du jour sur les chaînes TNT FR
-- **`/live [filtre]`** — Lives en cours, filtrés par groupe de chaînes (`canal`, `bein`, `rmc`, `eurosport`), par discipline (`/live tennis`) ou aux seuls directs (`/live direct`)
+- **`/live [filtre]`** — Lives en cours, filtrés par groupe de chaînes (`canal`, `bein`, `rmc`, `eurosport`), par discipline (`/live tennis`) ou aux seuls directs (`/live direct`) ; aussi pour le Royaume-Uni (`/live gb`, `/live gb darts direct`, groupes `sky` et `tnt`)
 
 Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **📡 Direct**. L'EPG britannique le renseigne bien ; l'EPG français beaucoup moins.
 - **`/nouveautes`** — Programmes inédits
@@ -29,6 +29,8 @@ Les programmes diffusés en direct (balise XMLTV `<live/>`) portent le badge **�
 - **`/chaine <nom>`** — Prochains programmes d'une chaîne (suggestions fuzzy si nom inconnu)
 - **`/chaines`** — Parcourir toutes les chaînes
 - **`/recherche <mot>`** — Recherche full-text (8 résultats par page)
+- **`/semaine <chaîne>`** — Programme complet d'une chaîne (06h → 06h) pour le jour choisi parmi les 7 prochains
+- **`/categorie [pays] [type]`** — Programmes d'une catégorie EPG sur la journée (`documentaire`, `jeunesse`, `/categorie gb comedy`) ; sans argument, liste les catégories du jour
 - **`/favoris`** — Tes chaînes favorites (`/favoris ajouter tf1`, `supprimer`, `liste`) : en ce moment et à suivre sur chacune, jusqu'à 8 chaînes
 - **`/alerte <mot>`** — Message privé quand un programme contenant ce mot commence dans l'heure (chaînes TNT et sport, vérification toutes les 15 min) ; `/alertes` pour la liste, `/alerte supprimer <mot>`
 
