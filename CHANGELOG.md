@@ -9,6 +9,21 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ---
 
+## [1.12.0] - 2026-12-06
+
+### Changed
+- Chargement EPG non bloquant : décompression + parsing XML + indexation dans un thread (`asyncio.to_thread`) — le bot reste réactif pendant les rechargements (#92)
+- Verrou par pays dans `epg_loader` : N requêtes simultanées → un seul téléchargement (#92)
+- Cache expiré servi immédiatement pendant le rechargement en arrière-plan (plus d'attente au rechargement horaire) ; EPG préchargés au démarrage ; pas de nouvelle tentative avant 5 min après un échec (#92)
+- `parse_xmltv_time` mémoïsé, préchauffé au chargement, sans `strptime` — builders ~8× plus rapides (soirée 92 → 7 ms, sport 237 → 40 ms sur EPG de test) (#92)
+- `/status`, `/cache`, `/stats`, `/memoire` : compteurs et taille lus dans le cache (fin des `findall` et `ET.tostring` sur tout le XML) (#92)
+- +9 tests (chargement concurrent, boucle non bloquée, cache périmé, échecs) — 178 tests au total (#92)
+
+### Fixed
+- `/refresh` vidait le cache avant de recharger : en cas d'échec il ne restait plus d'EPG. L'ancien EPG est désormais conservé, ainsi que le snapshot des titres (#92)
+
+---
+
 ## [1.11.0] - 2026-06-30
 
 ### Added

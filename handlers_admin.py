@@ -16,12 +16,11 @@ from state import BOT_START_TS, get_known_users
 from decorators import admin_only
 from logger_utils import logger, get_mem_handler
 from utils import sanitize_md, clean_name, _strip_accents
-from epg_loader import load_epg, get_cache, get_cache_prev, reset_cache
+from epg_loader import load_epg, refresh_epg, preload_all, get_cache, get_cache_prev, reset_cache
 from admin_stats import (
     fmt_uptime, fmt_duration, cache_age_min, cache_expire_min,
     seconds_until_expire, top_channels, epg_quality, pct, bar,
 )
-import xml.etree.ElementTree as ET
 
 # ──────────────────────────────────────────
 # POST_INIT — Enregistrement des commandes
@@ -78,6 +77,9 @@ async def post_init(app: Application) -> None:
 
     logger.info("Commandes BotFather enregistrées.")
 
+    # Préchargement des EPG en arrière-plan : le premier utilisateur n'attend pas.
+    app.create_task(preload_all())
+
 # ──────────────────────────────────────────
 # ADMIN PANEL
 # ──────────────────────────────────────────
@@ -112,7 +114,7 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
             cache_lines.append(f"  {flag} ❌ non chargé")
         else:
             expire_min = cache_expire_min(entry["loaded_at"], now_ts, CACHE_TTL)
-            nb_prog    = len(entry["tree"].findall("programme"))
+            nb_prog    = entry["nb_prog"]
             cache_lines.append(f"  {flag} ✅ {nb_prog} prog · expire dans {expire_min}min")
 
     records      = list(get_mem_handler().records)
@@ -162,14 +164,13 @@ async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
     label = ", ".join(EPG_SOURCES[p]["label"] for p in pays_cibles)
     msg   = await update.message.reply_text(f"🔄 Rechargement {label}…")
     try:
-        cache = get_cache()
+        # L'EPG en cache reste servi tant que le nouveau n'est pas chargé,
+        # et il est conservé si le rechargement échoue.
         for country in pays_cibles:
-            cache[country]["tree"]      = None
-            cache[country]["loaded_at"] = 0
-            await load_epg(country)
+            await refresh_epg(country)
         await msg.edit_text(f"✅ Cache rechargé : {label}")
     except Exception as e:
-        await msg.edit_text(f"❌ Erreur : {e}")
+        await msg.edit_text(f"❌ Erreur : {e} — l'ancien cache est conservé.")
 
 @admin_only
 async def resetcache(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -196,10 +197,9 @@ async def cache_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if entry["tree"] is None:
             lignes.append(f"{flag} — ❌ Non chargé")
             continue
-        root       = entry["tree"]
-        nb_ch      = len(root.findall("channel"))
-        nb_prog    = len(root.findall("programme"))
-        size_kb    = int(len(ET.tostring(root)) / 1024)
+        nb_ch      = len(entry["channels"])
+        nb_prog    = entry["nb_prog"]
+        size_kb    = int(entry["size"] / 1024)
         loaded_at  = datetime.fromtimestamp(entry["loaded_at"], tz=TZ_PARIS)
         expire_at  = datetime.fromtimestamp(entry["loaded_at"] + CACHE_TTL, tz=TZ_PARIS)
         expire_min = cache_expire_min(entry["loaded_at"], datetime.now().timestamp(), CACHE_TTL)
@@ -221,9 +221,8 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if entry["tree"] is None:
             lignes.append(f"{flag} — ❌ Non chargé")
             continue
-        root      = entry["tree"]
-        nb_ch     = len(root.findall("channel"))
-        nb_prog   = len(root.findall("programme"))
+        nb_ch     = len(entry["channels"])
+        nb_prog   = entry["nb_prog"]
         loaded_at = datetime.fromtimestamp(entry["loaded_at"], tz=TZ_PARIS)
         now_ts    = datetime.now().timestamp()
         age_min   = cache_age_min(entry["loaded_at"], now_ts)
@@ -346,7 +345,7 @@ async def memoire(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if entry["tree"] is None:
                 cache_lines.append(f"  {flag} ❌ non chargé")
             else:
-                size_kb = len(ET.tostring(entry["tree"])) / 1024
+                size_kb = entry["size"] / 1024
                 cache_lines.append(f"  {flag} \\~{size_kb:.0f} Ko")
         texte = f"🧠 *Mémoire*\n\n  📦 RSS : `{rss_mb:.1f} Mo`\n"
         if has_psutil:
