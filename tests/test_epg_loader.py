@@ -176,3 +176,19 @@ class TestLoadEpgAsync:
         with pytest.raises(ConnectionError):
             asyncio.run(load_epg("fr"))
         assert get_cache("fr")["tree"] is None
+
+
+class TestPreload:
+    def test_preload_only_fr(self, source):
+        """GB n'est pas préchargé : FR + GB dépassent la RAM du serveur de prod."""
+        asyncio.run(epg_loader.preload_all())
+        assert get_cache("fr")["tree"] is not None
+        assert get_cache("gb")["tree"] is None
+
+    def test_start_preload_runs_in_background(self, source):
+        async def run():
+            task = epg_loader.start_preload()
+            assert not task.done()
+            await task
+        asyncio.run(run())
+        assert get_cache("fr")["tree"] is not None

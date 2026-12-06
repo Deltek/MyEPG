@@ -16,7 +16,7 @@ from state import BOT_START_TS, get_known_users
 from decorators import admin_only
 from logger_utils import logger, get_mem_handler
 from utils import sanitize_md, clean_name, _strip_accents
-from epg_loader import load_epg, refresh_epg, preload_all, get_cache, get_cache_prev, reset_cache
+from epg_loader import load_epg, refresh_epg, start_preload, get_cache, get_cache_prev, reset_cache
 from admin_stats import (
     fmt_uptime, fmt_duration, cache_age_min, cache_expire_min,
     seconds_until_expire, top_channels, epg_quality, pct, bar,
@@ -78,7 +78,7 @@ async def post_init(app: Application) -> None:
     logger.info("Commandes BotFather enregistrées.")
 
     # Préchargement des EPG en arrière-plan : le premier utilisateur n'attend pas.
-    app.create_task(preload_all())
+    start_preload()
 
 # ──────────────────────────────────────────
 # ADMIN PANEL
