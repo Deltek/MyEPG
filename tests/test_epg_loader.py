@@ -192,3 +192,55 @@ class TestPreload:
             await task
         asyncio.run(run())
         assert get_cache("fr")["tree"] is not None
+
+
+class TestSlimTree:
+    """L'arbre gardé en mémoire ne contient que ce que le bot lit."""
+    XML = (
+        '<tv><channel id="BBC1.uk"><display-name lang="en">BBC One</display-name>'
+        '<display-name>BBC1</display-name><icon src="https://x/logo.png"/></channel>'
+        '<programme start="20240101200000 +0000" stop="20240101210000 +0000" channel="BBC1.uk">'
+        '<title lang="en">EastEnders</title><desc lang="en">Drama in Walford.</desc>'
+        '<category lang="en">Soap</category><category lang="en">Drama</category>'
+        '<credits><actor>A</actor><producer>P</producer></credits><date>2024</date>'
+        '<icon src="https://x/img.jpg"/><episode-num system="onscreen">S1E2</episode-num>'
+        '<new/><previously-shown/></programme></tv>'
+    )
+
+    def _entry(self):
+        return _parse_and_index(gzip.compress(self.XML.encode()))
+
+    def test_keeps_what_the_bot_reads(self):
+        e = self._entry()
+        prog = e["index"]["BBC1.uk"][0]
+        assert prog.get("start") == "20240101200000 +0000" and prog.get("channel") == "BBC1.uk"
+        assert prog.findtext("title") == "EastEnders"
+        assert prog.findtext("desc") == "Drama in Walford."
+        assert [c.text for c in prog.findall("category")] == ["Soap", "Drama"]
+        for marker in ("new", "episode-num", "icon"):          # présence seulement
+            assert prog.find(marker) is not None
+        assert e["channels"] == {"BBC1.uk": "BBC One"}         # premier display-name
+
+    def test_drops_unused_data(self):
+        e = self._entry()
+        prog = e["index"]["BBC1.uk"][0]
+        assert {c.tag for c in prog} == {"title", "desc", "category", "new", "episode-num", "icon"}
+        assert all(not c.attrib for c in prog)                  # attributs lang/src/system retirés
+        ch = e["tree"].find("channel")
+        assert [c.tag for c in ch] == ["display-name"]
+
+    def test_shares_repeated_strings(self):
+        xml = "<tv>" + "".join(
+            f'<programme start="20240101200000 +0000" stop="20240101210000 +0000" channel="TF1.fr">'
+            f'<title>T{i}</title><category>Film</category></programme>' for i in range(3)
+        ) + "</tv>"
+        progs = _parse_and_index(gzip.compress(xml.encode()))["index"]["TF1.fr"]
+        assert progs[0].get("start") is progs[2].get("start")
+        assert progs[0].find("category").text is progs[2].find("category").text
+
+    def test_size_is_uncompressed_xml_size(self):
+        assert self._entry()["size"] == len(self.XML.encode())
+
+    def test_empty_or_invalid_epg_raises(self):
+        with pytest.raises(ET.ParseError):
+            _parse_and_index(gzip.compress(b"<tv>"))
