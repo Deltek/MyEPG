@@ -7,6 +7,9 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `/sport` : les chaînes CANAL+LIVE* remplissaient la liste d'écrans génériques (« Vivez en direct les évènements de CANAL+ », ~72 % de leurs lignes) et d'écrans d'attente « A venir : … » / « Terminé : … » qui doublonnaient chaque événement. Ils sont désormais filtrés : 286 → 35 lignes CANAL+LIVE sur 4 jours, toutes des événements réels (#60)
+
 ---
 
 ## [1.15.1] - 2026-12-06

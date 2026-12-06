@@ -100,6 +100,10 @@ _SPORT_TITLES_BLACKLIST = (
     "le grand debrief", "lgd 100%", "resumes des derniers matchs",
     "autour du match", "la chaine officielle de l'olympique",
     "ligue 1 mcdonald's : live audio", "pause",
+    # Chaînes CANAL+LIVE* : écran générique hors événement (~72 % de leurs
+    # lignes) et écrans d'attente qui encadrent l'événement réel (#60).
+    "vivez en direct les evenements de canal",
+    "a venir :", "a venir:", "termine :", "termine:",
 )
 
 _NOUVEAUTES_BLACKLIST = (
