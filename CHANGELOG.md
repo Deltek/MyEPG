@@ -9,6 +9,11 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
 ### Fixed
 - `/sport` : les chaînes CANAL+LIVE* remplissaient la liste d'écrans génériques (« Vivez en direct les évènements de CANAL+ », ~72 % de leurs lignes) et d'écrans d'attente « A venir : … » / « Terminé : … » qui doublonnaient chaque événement. Ils sont désormais filtrés : 286 → 35 lignes CANAL+LIVE sur 4 jours, toutes des événements réels (#60)
+- `/testepg` plantait à chaque appel (`requests` utilisé sans être importé) et, quand il marchait, bloquait tout le bot jusqu'à 15 s par pays (téléchargement synchrone). Réécrit en async avec `httpx` ; message d'erreur échappé en MarkdownV2 (#108)
+
+### Changed
+- Dépendances : versions majeures bornées (`python-telegram-bot>=22,<23`…), `httpx` déclaré explicitement, `requests` retiré (#116)
+- CI en Python 3.12, comme la prod (#116)
 
 ---
 
