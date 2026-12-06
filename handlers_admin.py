@@ -14,6 +14,7 @@ from telegram.ext import ContextTypes, Application
 from config import BOT_VERSION, ADMIN_USER_ID, CACHE_TTL, EPG_SOURCES, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY, TZ_PARIS
 from state import BOT_START_TS, get_known_users
 from decorators import admin_only
+import admin_notify
 from logger_utils import logger, get_mem_handler
 from utils import sanitize_md, clean_name, _strip_accents
 from epg_loader import load_epg, refresh_epg, start_preload, get_cache, get_cache_prev, reset_cache
@@ -27,6 +28,7 @@ from admin_stats import (
 # ──────────────────────────────────────────
 async def post_init(app: Application) -> None:
     """Configure les commandes du bot au démarrage."""
+    admin_notify.setup(app.bot)
     cmds_publiques = [
         BotCommand("maintenant",  "En ce moment sur les chaînes"),
         BotCommand("soir",        "Programme de la soirée TNT FR"),
