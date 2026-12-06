@@ -9,6 +9,13 @@ from config import TZ_PARIS, CH_TNT_FR
 from utils import sanitize_md, clean_name, badges
 from tmdb import tmdb_tag
 
+def markdown_fns(query) -> dict:
+    """{edit_fn, send_fn} MarkdownV2 liés à un callback_query (pour send_*_blocs)."""
+    return {
+        "edit_fn": lambda t, **kw: query.edit_message_text(t, parse_mode="MarkdownV2", **kw),
+        "send_fn": lambda t, **kw: query.message.reply_text(t, parse_mode="MarkdownV2", **kw),
+    }
+
 _SEP = "━━━━━━━━━━━━━"
 
 def format_programme(prog: dict) -> str:

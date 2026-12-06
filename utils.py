@@ -51,16 +51,25 @@ def clean_title(title: str) -> str:
     title = title.replace(" ᴺᵉʷ", "").replace("ᴺᵉʷ", "").strip()
     return re.sub(r"(?<! )(\d{4})$", r" \1", title)
 
-def _normalize(s: str) -> str:
-    """Normalise une chaîne pour recherche (minuscule, no accents, no special chars)."""
-    return re.sub(r'[^\w]', '', s.lower())
+# ── Normalisation de texte (recherches, comparaisons) ──────────────────────
+# Deux formes seulement, à utiliser partout :
+#   normalize_text : « Équipe  de France » → « equipe de france » (mots gardés)
+#   compact_text   : « Équipe de France ! » → « equipedefrance » (ni espaces ni ponctuation)
 
-def _strip_accents(s: str) -> str:
+def strip_accents(s: str) -> str:
     """Supprime les accents d'une chaîne."""
     return ''.join(
         c for c in unicodedata.normalize('NFD', s)
         if unicodedata.category(c) != 'Mn'
     )
+
+def normalize_text(s: str) -> str:
+    """Minuscules, sans accents, espaces réduits."""
+    return " ".join(strip_accents((s or "").lower()).split())
+
+def compact_text(s: str) -> str:
+    """Minuscules, sans accents, sans espaces ni ponctuation."""
+    return re.sub(r"[^\w]", "", strip_accents((s or "").lower()))
 
 _MD2_SPECIAL = re.compile(r'([_*\[\]()~`>#+\-=|{}.!\\])')
 
@@ -113,7 +122,7 @@ def clean_desc(desc: str, title: str, max_len: int = 120) -> str:
     if desc.lower().startswith(title.lower()[:20]):
         return ""
     lines = desc.splitlines()
-    if lines and _normalize(lines[-1]) == _normalize(title):
+    if lines and compact_text(lines[-1]) == compact_text(title):
         lines = lines[:-1]
     desc = "\n".join(lines).strip()
     if len(desc) < 15:
@@ -131,28 +140,28 @@ def duree_str(start: datetime, stop: datetime) -> str:
     return f"{mins // 60}h{mins % 60:02d}" if mins >= 60 else f"{mins}min"
 
 # Blacklists normalisées (pré-calculées pour performance)
-_BLACKLIST_NORMALIZED     = [_strip_accents(b) for b in _SPORT_TITLES_BLACKLIST]
-_NOUVEAUTES_BL_NORMALIZED = [_strip_accents(b) for b in _NOUVEAUTES_BLACKLIST]
+_BLACKLIST_NORMALIZED     = [strip_accents(b) for b in _SPORT_TITLES_BLACKLIST]
+_NOUVEAUTES_BL_NORMALIZED = [strip_accents(b) for b in _NOUVEAUTES_BLACKLIST]
 
 def is_sport_filler(title: str) -> bool:
     """Détecte si un titre est un filler sport."""
-    t = _strip_accents(title.lower().strip())
+    t = strip_accents(title.lower().strip())
     return any(t.startswith(b) for b in _BLACKLIST_NORMALIZED)
 
 def is_nouveautes_filler(title: str) -> bool:
     """Détecte si un titre est un filler (news, météo, etc.)."""
-    t = _strip_accents(title.lower().strip())
+    t = strip_accents(title.lower().strip())
     return any(t.startswith(b) for b in _NOUVEAUTES_BL_NORMALIZED)
 
 def is_epg_placeholder(title: str, desc: str) -> bool:
     """Détecte si un programme est un placeholder EPG."""
     if ":" in title:
         return False
-    t = _strip_accents(title.lower().strip())
+    t = strip_accents(title.lower().strip())
     if t in _GENERIC_SPORT_WORDS:
         return True
     if desc:
-        d = _strip_accents(desc.lower())
+        d = strip_accents(desc.lower())
         if any(d.startswith(p) for p in _EPG_PLACEHOLDER_DESCS):
             return True
     return False
@@ -213,6 +222,10 @@ def get_ch_id_by_name(name: str) -> str | None:
     """Trouve le channel ID à partir du nom (aliases)."""
     from config import CH_ALIASES
     return CH_ALIASES.get(name.lower().strip())
+
+def country_of(cid: str) -> str:
+    """Pays d'un identifiant de chaîne EPG (« BBCOne.uk » → « gb », sinon « fr »)."""
+    return "gb" if cid.endswith(".uk") else "fr"
 
 def channel_suggestions(name: str, n: int = 5) -> list[str]:
     """Alias de chaînes proches d'un nom inconnu (fautes de frappe, début du nom)."""

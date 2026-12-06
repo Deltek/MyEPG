@@ -4,7 +4,7 @@
 # Les deux cherchent les prochains programmes dont le titre contient un mot,
 # sur les chaînes TNT/gratuites et sport d'un pays.
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from hashlib import sha1
 from io import BytesIO
 
@@ -17,13 +17,8 @@ from telegram.ext import ContextTypes
 from config import EPG_SOURCES, TZ_PARIS, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY
 from epg_loader import load_epg, get_epg_index, get_epg_channels
 from logger_utils import logger
-from utils import (
-    parse_xmltv_time, clean_title, clean_desc, clean_name, sanitize_md, badges,
-    episode_label, _strip_accents,
-)
-
-def _norm(text: str) -> str:
-    return " ".join(_strip_accents(text.lower()).split())
+from programmes import prog_times, to_result
+from utils import clean_title, sanitize_md, badges, normalize_text, strip_accents
 
 def split_country(words: list[str]) -> tuple[str, str]:
     """« gb darts » → ("gb", "darts") ; pays FR par défaut."""
@@ -33,29 +28,19 @@ def split_country(words: list[str]) -> tuple[str, str]:
 
 def find_upcoming(country: str, mot: str, limit: int = 10, now: datetime | None = None) -> list[dict]:
     """Prochains programmes (en cours compris) dont le titre contient `mot`, triés par début."""
-    now, needle = now or datetime.now(tz=timezone.utc), _norm(mot)
+    now, needle = now or datetime.now(tz=timezone.utc), normalize_text(mot)
     if len(needle) < 2:
         return []
     index, channels, found = get_epg_index(country), get_epg_channels(country), []
     for cid in dict.fromkeys(CH_TNT_BY_COUNTRY.get(country, []) + CH_SPORT_BY_COUNTRY.get(country, [])):
         for prog in index.get(cid, []):
             title = clean_title(prog.findtext("title", default=""))
-            if needle not in _norm(title):
+            if needle not in normalize_text(title):
                 continue
-            try:
-                start = parse_xmltv_time(prog.get("start", ""))
-                stop  = parse_xmltv_time(prog.get("stop", ""))
-            except ValueError:
-                continue
-            if stop <= now:
-                continue
-            desc = prog.findtext("desc") or ""
-            found.append({
-                "start": start, "stop": stop, "title": title, "desc": clean_desc(desc, title),
-                "channel": clean_name(channels.get(cid, cid)), "ch_id": cid,
-                "new": prog.find("new") is not None, "live": prog.find("live") is not None,
-                "episode": episode_label(prog), "start_raw": prog.get("start", ""),
-            })
+            times = prog_times(prog)
+            if times and times[1] > now:
+                found.append(to_result(prog, *times, channels, title=title,
+                                       start_raw=prog.get("start", "")))
     found.sort(key=lambda p: (p["start"], p["channel"]))
     return found[:limit]
 
@@ -104,7 +89,7 @@ def make_ics(p: dict, now: datetime | None = None, alarm_minutes: int = 15) -> b
     return ("\r\n".join(_fold(l) for l in lines) + "\r\n").encode()
 
 def ics_filename(p: dict) -> str:
-    base = "".join(c if c.isalnum() else "-" for c in _strip_accents(p["title"]))[:40].strip("-") or "programme"
+    base = "".join(c if c.isalnum() else "-" for c in strip_accents(p["title"]))[:40].strip("-") or "programme"
     return f"{base}-{p['start'].astimezone(TZ_PARIS):%Y%m%d-%H%M}.ics"
 
 # ── /calendrier <mot> ────────────────────────────────────────────────────
@@ -113,7 +98,7 @@ _CHOICES = "ics_choices"
 
 async def calendrier(update: Update, context: ContextTypes.DEFAULT_TYPE):
     pays, mot = split_country(context.args or [])
-    if len(_norm(mot)) < 2:
+    if len(normalize_text(mot)) < 2:
         await update.message.reply_text(
             "Usage : `/calendrier [pays] <titre>`\nEx: `/calendrier ligue des champions`, "
             "`/calendrier gb darts`\nJe te propose les prochaines diffusions à ajouter à ton agenda\\.",
@@ -148,11 +133,8 @@ async def callback_ics(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if prog is None:
         await query.message.reply_text("⚠️ Programme introuvable (EPG mis à jour) : relance /calendrier.")
         return
-    title = clean_title(prog.findtext("title", default=""))
-    desc  = prog.findtext("desc") or ""
-    p = {"start": parse_xmltv_time(prog.get("start")), "stop": parse_xmltv_time(prog.get("stop")),
-         "title": title, "desc": clean_desc(desc, title), "ch_id": cid,
-         "channel": clean_name(get_epg_channels(pays).get(cid, cid)), "episode": episode_label(prog)}
+    p = to_result(prog, *prog_times(prog), get_epg_channels(pays),
+                  title=clean_title(prog.findtext("title", default="")))
     await query.message.reply_document(
         document=BytesIO(make_ics(p)), filename=ics_filename(p),
         caption=f"📅 {p['title']} — {describe(p)}\nOuvre le fichier pour l'ajouter à ton agenda (rappel 15 min avant).")
@@ -163,7 +145,7 @@ async def callback_ics(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     iq = update.inline_query
     pays, mot = split_country(iq.query.split())
-    if len(_norm(mot)) < 2:
+    if len(normalize_text(mot)) < 2:
         await iq.answer([], cache_time=60)
         return
     try:

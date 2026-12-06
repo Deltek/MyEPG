@@ -7,7 +7,8 @@ from telegram.error import Forbidden
 
 import alertes
 import favoris
-from alertes import matches_for, format_alert, normalize
+from alertes import matches_for, format_alert
+from utils import normalize_text as normalize
 
 NOW = datetime(2026, 12, 6, 19, 0, tzinfo=timezone.utc)
 

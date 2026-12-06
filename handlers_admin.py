@@ -6,18 +6,18 @@ import os
 import sys
 import time
 import gc
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 from telegram import Update, BotCommand, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, Application
 
-from config import BOT_VERSION, ADMIN_USER_ID, CACHE_TTL, EPG_SOURCES, CH_TNT_FR, CH_SPORT_FR, CH_TNT_BY_COUNTRY, CH_SPORT_BY_COUNTRY, TZ_PARIS
+from config import BOT_VERSION, ADMIN_USER_ID, CACHE_TTL, EPG_SOURCES, TZ_PARIS
 import state
 from state import BOT_START_TS, get_known_users, get_top_commands, tracking_since
 from decorators import admin_only
 import admin_notify
 from logger_utils import logger, get_mem_handler
-from utils import sanitize_md, clean_name, _strip_accents
+from utils import sanitize_md, clean_name
 from epg_loader import load_epg, refresh_epg, start_preload, get_cache, get_cache_prev, reset_cache
 from admin_stats import (
     fmt_uptime, fmt_duration, cache_age_min, cache_expire_min,
